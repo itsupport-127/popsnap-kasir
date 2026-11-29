@@ -1051,6 +1051,33 @@ class CashierShiftTest extends TestCase
         $this->assertSame(['Studio CCM'], $props['studios']->pluck('name')->all());
     }
 
+    public function test_store_and_studio_lists_follow_the_store_chosen_in_the_active_shift_not_old_all_studio_shifts(): void
+    {
+        Permission::firstOrCreate(['name' => 'photobox-access', 'guard_name' => 'web']);
+        [$popsnap, $ccm] = $this->twoStores();
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access', 'photobox-access']);
+        // histori lama: shift "semua studio" yang sudah ditutup (akun bersama / belum diikat)
+        $old = $this->studioShift($cs, now()->subHours(8));
+        $old->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()->subHours(6)]);
+
+        // tanpa shift aktif dan belum diikat: daftar kosong, tetapi transaksi pada jam shift lama tetap terlihat untuk rekap
+        $props = $this->photoboxIndexProps($cs, ['period' => 'all']);
+        $this->assertSame([], $props['studios']->pluck('name')->all());
+        $this->assertSame([], $props['stores']->pluck('name')->all());
+
+        // memilih Toko POPSNAP di shift aktif: hanya toko itu (bukan semua toko) yang muncul di panel dan filter
+        $this->storeShift($cs, now()->subMinutes(30), $popsnap->id);
+        $props = $this->photoboxIndexProps($cs, ['period' => 'all']);
+        $this->assertSame(['POPSNAP'], $props['stores']->pluck('name')->all());
+        $this->assertSame(['Studio 1990'], $props['studios']->pluck('name')->all());
+
+        // admin tetap melihat semua
+        $admin = $this->createUserWithPermissions(['cashier-shifts-force-close', 'photobox-access']);
+        $adminProps = $this->photoboxIndexProps($admin, ['period' => 'all']);
+        $this->assertSame(['CCM', 'POPSNAP'], $adminProps['stores']->pluck('name')->all());
+        $this->assertCount(2, $adminProps['studios']);
+    }
+
     public function test_deleting_a_store_never_turns_a_bound_cashier_into_unrestricted(): void
     {
         [$popsnap, $ccm] = $this->twoStores();

@@ -41,6 +41,7 @@ class PhotoboxTransactionController extends Controller
         // Hak lihat: admin/superadmin semua toko & studio; kasir hanya cakupan SHIFT AKTIF-nya (sejak shift dibuka).
         $scope = $this->scopeFor($request);
         $scopeIds = $scope['studio_ids'] ?? null; // null = tanpa batas studio
+        $listIds = $scope['list_ids'] ?? null; // daftar toko/studio di layar: hanya yang dipilih di shift aktif (null = semua)
         $svc = app(CashierShiftService::class);
         $applyScope = fn ($q) => $svc->applyPhotoboxScope($q, $scope);
         $allowedIds = $scopeIds;
@@ -150,7 +151,7 @@ class PhotoboxTransactionController extends Controller
             'range' => ['start' => $start->toDateString(), 'end' => $end->toDateString()],
             'transactions' => $transactions,
             'summary' => PhotoboxStats::summary($start, $end, $studioId, $allowedIds, $scope ? $applyScope : null),
-            'studios' => PhotoboxStudio::query()->when($scopeIds !== null, fn ($q) => $q->whereIn('id', $scopeIds))->orderBy('name')->get()->map(fn (PhotoboxStudio $s) => [
+            'studios' => PhotoboxStudio::query()->when($listIds !== null, fn ($q) => $q->whereIn('id', $listIds))->orderBy('name')->get()->map(fn (PhotoboxStudio $s) => [
                 'id' => $s->id,
                 'tx_count' => (int) ($studioTx[$s->id]->count ?? 0),
                 'tx_revenue' => (int) ($studioTx[$s->id]->revenue ?? 0),
@@ -162,7 +163,7 @@ class PhotoboxTransactionController extends Controller
                 'status' => $s->reportSummary(),
             ]),
             'stores' => ! app(CashierShiftService::class)->storeSchemaReady() ? [] : PhotoboxStore::query()->withCount('studios')
-                ->when($scopeIds !== null, fn ($q) => $q->whereIn('id', PhotoboxStudio::query()->whereIn('id', $scopeIds)->whereNotNull('store_id')->select('store_id')))
+                ->when($listIds !== null, fn ($q) => $q->whereIn('id', PhotoboxStudio::query()->whereIn('id', $listIds)->whereNotNull('store_id')->select('store_id')))
                 ->orderBy('name')->get()->map(fn (PhotoboxStore $st) => ['id' => (int) $st->id, 'name' => $st->name, 'studios_count' => (int) $st->studios_count]),
             'galleryStatusOn' => GalleryStatus::baseUrl() !== null,
             'testCount' => PhotoboxTransaction::query()->where('is_test', true)->when($studioId, fn ($q) => $q->where('studio_id', $studioId))->when($allowedIds !== null, fn ($q) => $q->whereIn('studio_id', $allowedIds))->tap($applyScope)->count(),

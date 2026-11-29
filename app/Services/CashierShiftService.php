@@ -842,6 +842,7 @@ class CashierShiftService
         $union = [];
         $all = false;
         $active = null;
+        $activeIds = null;
         foreach ($shifts as $shift) {
             $ids = $shift->studioIds();
             if ($ids === [] && $shift->photobox_store_id && $this->storeSchemaReady()) {
@@ -865,12 +866,18 @@ class CashierShiftService
             }
             if ($shift->isOpen() && ! $active) {
                 $active = $shift;
+                $activeIds = $ids;
             }
         }
+
+        // Daftar toko/studio di layar (panel & filter): hanya toko yang DIPILIH di shift aktif. Shift lama "semua studio" tidak boleh
+        // memperluas daftar ini (itu hanya untuk rekap transaksi pada jamnya). Tanpa shift aktif: toko akun (kalau diikat), kalau tidak studio shift lama yang eksplisit.
+        $listIds = $active ? ($activeIds ?? $allowedStudios) : ($allowedStudios ?? array_values(array_unique($union)));
 
         return [
             'windows' => $windows,
             'studio_ids' => $all ? null : array_values(array_unique($union)),
+            'list_ids' => $listIds === null ? null : array_values(array_unique($listIds)),
             'since' => $shifts->last()?->opened_at,
             'has_shift' => $windows !== [],
             'active' => $active !== null,

@@ -504,7 +504,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
                 {/* Filter */}
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                     {[
-                        ...(stores.length > 0 ? [["Toko", "store_id", "Semua toko", [...stores.map((st) => [st.id, st.name]), ...(studios.some((s) => !s.store_id) ? [["none", "Tanpa toko"]] : [])]]] : []),
+                        ...(stores.length > 1 || (stores.length > 0 && studios.some((s) => !s.store_id)) ? [["Toko", "store_id", "Semua toko", [...stores.map((st) => [st.id, st.name]), ...(studios.some((s) => !s.store_id) ? [["none", "Tanpa toko"]] : [])]]] : []),
                         ["Studio", "studio_id", "Semua studio", studios.filter((s) => !filters.store_id || (filters.store_id === "none" ? !s.store_id : String(s.store_id) === String(filters.store_id))).map((s) => [s.id, s.name])],
                         ["Metode bayar", "method", "Semua metode", Object.entries(METHOD_LABEL)],
                         ["Status", "status", "Semua status", Object.entries(STATUS_LABEL)],
