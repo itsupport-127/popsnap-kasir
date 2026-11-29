@@ -187,6 +187,9 @@ export default function Index({
                                 onChange={(nextStore, nextStudios) => { setScopeChosen(true); setStoreId(nextStore); setStudioIds(nextStudios); }}
                                 className="md:col-span-3"
                             />
+                            {errors?.photobox_store_id && (
+                                <p className="text-xs text-rose-500 md:col-span-3">{errors.photobox_store_id}</p>
+                            )}
                             {errors?.photobox_studio_ids && (
                                 <p className="text-xs text-rose-500 md:col-span-3">{errors.photobox_studio_ids}</p>
                             )}

@@ -124,4 +124,12 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(AuditLog::class);
     }
+
+    /**
+     * Toko photobox yang boleh dipegang akun ini. Kosong = tidak dibatasi (lihat CashierShiftService::allowedStoreIds).
+     */
+    public function photoboxStores()
+    {
+        return $this->belongsToMany(PhotoboxStore::class, 'photobox_store_user', 'user_id', 'store_id')->withTimestamps();
+    }
 }

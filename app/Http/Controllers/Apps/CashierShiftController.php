@@ -56,8 +56,8 @@ class CashierShiftController extends Controller
             'filters' => $filters,
             'cashiers' => $cashiers,
             'activeShift' => $activeShift ? $this->transformShift($activeShift) : null,
-            'photoboxStudios' => $this->cashierShiftService->studioOptions(),
-            'photoboxStores' => $this->cashierShiftService->storeOptions(),
+            'photoboxStudios' => $this->cashierShiftService->studioOptions($request->user()),
+            'photoboxStores' => $this->cashierShiftService->storeOptions($request->user()),
             'canForceClose' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-force-close'),
             'canSendReportEmail' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-close'),
         ]);

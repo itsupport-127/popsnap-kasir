@@ -13,7 +13,7 @@ import toast from "react-hot-toast";
 import { useState } from "react";
 
 export default function Create() {
-    const { roles } = usePage().props;
+    const { roles, photoboxStores = [] } = usePage().props;
 
     const { data, setData, post, errors, processing } = useForm({
         name: "",
@@ -22,6 +22,8 @@ export default function Create() {
         password_confirmation: "",
         selectedRoles: [],
         avatar: null,
+        photobox_store_ids: [],
+        photobox_store_ids_sent: true,
     });
 
     const [avatarPreview, setAvatarPreview] = useState(null);
@@ -34,6 +36,13 @@ export default function Create() {
             items.push(e.target.value);
         }
         setData("selectedRoles", items);
+    };
+
+    const toggleStore = (id) => {
+        const items = data.photobox_store_ids.includes(id)
+            ? data.photobox_store_ids.filter((x) => x !== id)
+            : [...data.photobox_store_ids, id];
+        setData("photobox_store_ids", items);
     };
 
     const submit = (e) => {
@@ -189,6 +198,44 @@ export default function Create() {
                             </p>
                         )}
                     </div>
+
+                    {/* Akses toko photobox */}
+                    {photoboxStores.length > 0 && (
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+                            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-2">
+                                <IconShield size={16} />
+                                Akses Toko Photobox
+                            </h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+                                Kasir hanya bisa membuka shift dan memilih toko/studio yang dicentang. Kosong = semua toko
+                                (belum dibatasi). Admin selalu melihat semua toko.
+                            </p>
+                            <div className="flex flex-wrap gap-4">
+                                {photoboxStores.map((st) => (
+                                    <label
+                                        key={st.id}
+                                        className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border cursor-pointer transition-all ${
+                                            data.photobox_store_ids.includes(st.id)
+                                                ? "border-primary-500 bg-primary-50 dark:bg-primary-950/50"
+                                                : "border-slate-200 dark:border-slate-700 hover:border-primary-300"
+                                        }`}
+                                    >
+                                        <Checkbox
+                                            value={st.id}
+                                            onChange={() => toggleStore(st.id)}
+                                            checked={data.photobox_store_ids.includes(st.id)}
+                                        />
+                                        <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                            {st.name}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            {errors.photobox_store_ids && (
+                                <p className="text-xs text-danger-500 mt-3">{errors.photobox_store_ids}</p>
+                            )}
+                        </div>
+                    )}
 
                     {/* Submit */}
                     <div className="flex justify-end gap-3">

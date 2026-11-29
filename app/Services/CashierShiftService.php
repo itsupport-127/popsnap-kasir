@@ -59,11 +59,42 @@ class CashierShiftService
      */
     private ?bool $storeReady = null;
 
+    private ?bool $accessReady = null;
+
     public function storeSchemaReady(): bool
     {
         return $this->storeReady ??= Schema::hasTable('photobox_stores')
             && Schema::hasColumn('cashier_shifts', 'photobox_store_id')
             && Schema::hasColumn('photobox_studios', 'store_id');
+    }
+
+    /** Tabel akses toko per akun sudah dimigrasi? (Belum = tidak ada pembatasan per akun.) */
+    public function accessSchemaReady(): bool
+    {
+        return $this->accessReady ??= $this->storeSchemaReady() && Schema::hasTable('photobox_store_user');
+    }
+
+    /**
+     * Toko yang boleh dipegang akun ini. null = tidak dibatasi (admin, atau akun yang belum diberi toko);
+     * array = hanya toko-toko itu (bisa berisi id toko yang sudah dihapus: akun tetap terbatas, tidak jadi bebas).
+     *
+     * @return array<int, int>|null
+     */
+    public function allowedStoreIds(User $user): ?array
+    {
+        if (! $this->accessSchemaReady() || $this->canSeeAllPhotobox($user)) {
+            return null;
+        }
+
+        $ids = DB::table('photobox_store_user')->where('user_id', $user->id)->pluck('store_id')->map(fn ($id) => (int) $id)->all();
+
+        return $ids === [] ? null : array_values(array_unique($ids));
+    }
+
+    /** Id studio yang termasuk toko-toko itu. */
+    private function studioIdsOfStores(array $storeIds): array
+    {
+        return PhotoboxStudio::query()->whereIn('store_id', $storeIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     public function openShift(User $cashier, User $actor, int $openingCash, ?string $notes = null, array $studioIds = [], ?int $storeId = null): CashierShift
@@ -85,6 +116,24 @@ class CashierShiftService
         if ($storeId !== null && $studioIds !== []) {
             // Studio yang dipilih harus milik toko itu; yang lain dibuang.
             $studioIds = PhotoboxStudio::query()->where('store_id', $storeId)->whereIn('id', $studioIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        // Akun yang dibatasi ke toko tertentu tidak boleh membuka shift di toko/studio lain, dan tidak boleh "semua studio".
+        $allowed = $this->allowedStoreIds($cashier);
+        if ($allowed !== null) {
+            if ($storeId !== null && ! in_array($storeId, $allowed, true)) {
+                throw ValidationException::withMessages(['photobox_store_id' => 'Akun ini tidak punya akses ke toko itu.']);
+            }
+            if ($studioIds !== [] && array_diff($studioIds, $this->studioIdsOfStores($allowed)) !== []) {
+                throw ValidationException::withMessages(['photobox_studio_ids' => 'Akun ini tidak punya akses ke studio itu.']);
+            }
+            if ($storeId === null && $studioIds === []) {
+                $live = PhotoboxStore::query()->whereIn('id', $allowed)->pluck('id')->map(fn ($id) => (int) $id)->all();
+                if (count($live) !== 1) {
+                    throw ValidationException::withMessages(['photobox_store_id' => $live === [] ? 'Toko akun ini belum diatur. Hubungi admin.' : 'Pilih toko dulu.']);
+                }
+                $storeId = $live[0];
+            }
         }
 
         return DB::transaction(function () use ($cashier, $actor, $openingCash, $notes, $studioIds, $storeId) {
@@ -119,13 +168,15 @@ class CashierShiftService
      *
      * @return array<int, array{id: int, name: string}>
      */
-    public function studioOptions(): array
+    public function studioOptions(?User $user = null): array
     {
         if (! Schema::hasTable('photobox_studios')) {
             return [];
         }
 
-        return PhotoboxStudio::query()->orderBy('name')->get(['id', 'name'])
+        $allowed = $user ? $this->allowedStoreIds($user) : null;
+
+        return PhotoboxStudio::query()->when($allowed !== null, fn ($q) => $q->whereIn('store_id', $allowed))->orderBy('name')->get(['id', 'name'])
             ->map(fn ($s) => ['id' => (int) $s->id, 'name' => $s->name])->all();
     }
 
@@ -308,14 +359,15 @@ class CashierShiftService
      *
      * @return array{stores: array<int, array{id:int,name:string,studios:array<int,array{id:int,name:string}>}>, unassigned: array<int, array{id:int,name:string}>}
      */
-    public function storeOptions(): array
+    public function storeOptions(?User $user = null): array
     {
         if (! Schema::hasTable('photobox_studios') || ! $this->storeSchemaReady()) {
-            return ['stores' => [], 'unassigned' => $this->studioOptions()];
+            return ['stores' => [], 'unassigned' => $this->studioOptions($user)];
         }
 
-        $studios = PhotoboxStudio::query()->orderBy('name')->get(['id', 'name', 'store_id']);
-        $stores = PhotoboxStore::query()->orderBy('name')->get(['id', 'name'])->map(fn ($st) => [
+        $allowed = $user ? $this->allowedStoreIds($user) : null;
+        $studios = PhotoboxStudio::query()->when($allowed !== null, fn ($q) => $q->whereIn('store_id', $allowed))->orderBy('name')->get(['id', 'name', 'store_id']);
+        $stores = PhotoboxStore::query()->when($allowed !== null, fn ($q) => $q->whereIn('id', $allowed))->orderBy('name')->get(['id', 'name'])->map(fn ($st) => [
             'id' => (int) $st->id,
             'name' => $st->name,
             'studios' => $studios->where('store_id', $st->id)->map(fn ($s) => ['id' => (int) $s->id, 'name' => $s->name])->values()->all(),
@@ -784,6 +836,8 @@ class CashierShiftService
             ->limit(200)
             ->get();
 
+        $allowedStores = $this->allowedStoreIds($user);
+        $allowedStudios = $allowedStores === null ? null : $this->studioIdsOfStores($allowedStores);
         $windows = [];
         $union = [];
         $all = false;
@@ -794,6 +848,10 @@ class CashierShiftService
                 $ids = DB::table('photobox_studios')->where('store_id', $shift->photobox_store_id)->pluck('id')->map(fn ($i) => (int) $i)->all();
             } elseif ($ids === []) {
                 $ids = null; // shift "semua studio"
+            }
+            if ($allowedStudios !== null) {
+                // Akun yang diikat ke toko: shift lama di toko lain (atau "semua studio") tetap dipotong ke toko akun ini.
+                $ids = $ids === null ? $allowedStudios : array_values(array_intersect($ids, $allowedStudios));
             }
             $windows[] = [
                 'studio_ids' => $ids,

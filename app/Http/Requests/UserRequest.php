@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class UserRequest extends FormRequest
@@ -25,7 +26,13 @@ class UserRequest extends FormRequest
         $userId = $this->route('user')?->id ?? null;
         $isCreate = $this->isMethod('post');
 
-        return [
+        // Akses toko photobox per akun (kosong = semua toko). Hanya divalidasi bila migrasinya sudah jalan.
+        $storeRules = Schema::hasTable('photobox_store_user') && Schema::hasTable('photobox_stores') ? [
+            'photobox_store_ids' => ['nullable', 'array'],
+            'photobox_store_ids.*' => ['integer', 'exists:photobox_stores,id'],
+        ] : [];
+
+        return $storeRules + [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
             'password' => [$isCreate ? 'required' : 'nullable', 'string', 'min:8', 'confirmed'],

@@ -999,6 +999,9 @@ export default function Index({
                                 onChange={(nextStore, nextStudios) => { setScopeChosen(true); setShiftStoreId(nextStore); setShiftStudioIds(nextStudios); }}
                                 className="md:col-span-2"
                             />
+                            {(errors?.photobox_store_id || errors?.photobox_studio_ids) && (
+                                <p className="text-xs text-rose-500 md:col-span-2">{errors.photobox_store_id || errors.photobox_studio_ids}</p>
+                            )}
                         </div>
 
                         <div className="mt-6 flex flex-col gap-3 sm:flex-row">

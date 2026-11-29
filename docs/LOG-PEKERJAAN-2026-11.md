@@ -209,6 +209,16 @@ disesuaikan (daftar migrasi manual + tabel `cashier_shifts` minimal). Suite penu
 
 ---
 
+### 2c. Akun kasir diikat ke toko (29 Nov 2026)
+
+Masalah: saat buka shift, akun kasir bisa memilih toko/studio mana saja.
+- Tabel baru `photobox_store_user` (migrasi `2026_11_29_000100`): toko yang boleh dipegang tiap akun. `store_id` sengaja tanpa foreign key: menghapus toko tidak boleh membuat akun terbatas diam-diam jadi bebas.
+- Aturan: akun TANPA baris = tidak dibatasi (perilaku lama, supaya kasir yang sudah ada tidak terkunci mendadak); akun DENGAN baris = hanya toko itu. Admin/super admin/`cashier-shifts-force-close` selalu melihat semua.
+- Diatur admin di menu Pengguna (Tambah/Edit) bagian "Akses Toko Photobox"; kosong = semua toko.
+- `CashierShiftService::allowedStoreIds()`, `studioOptions($user)`, `storeOptions($user)`: pilihan di halaman Shift dan Transaksi hanya toko akun itu. `openShift()` menolak toko/studio lain (422), menolak "semua studio" bagi akun terbatas (satu toko = otomatis tokonya, beberapa toko = wajib memilih), dan membuang studio toko lain yang terselip.
+- `photoboxScopeFor()`: transaksi dan filter akun terbatas dipotong ke toko akunnya, juga untuk shift lama di toko lain.
+- Sebelum migrasi dijalankan, semua pembatasan ini dilewati (tidak error). Setelah `php artisan migrate`, isi akses toko tiap kasir di menu Pengguna.
+
 ## 7. Daftar terbuka (belum dikerjakan / menunggu keputusan)
 
 1. Penyebab "download semua hanya sebagian" di galeri (butuh data dari perangkat tamu).

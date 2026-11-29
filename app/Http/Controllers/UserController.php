@@ -6,6 +6,9 @@ use App\Http\Requests\UserRequest;
 use App\Models\User;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
+use App\Models\PhotoboxStore;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Role;
@@ -50,6 +53,7 @@ class UserController extends Controller
         // render view
         return Inertia::render('Dashboard/Users/Create', [
             'roles' => $roles,
+            'photoboxStores' => $this->photoboxStoreOptions(),
         ]);
     }
 
@@ -74,6 +78,7 @@ class UserController extends Controller
 
         // assign role to user
         $user->assignRole($request->selectedRoles);
+        $this->syncPhotoboxStores($user, $request->input('photobox_store_ids'));
 
         $this->auditLogService->log(
             event: 'user.created',
@@ -109,6 +114,8 @@ class UserController extends Controller
         return Inertia::render('Dashboard/Users/Edit', [
             'roles' => $roles,
             'user' => $user,
+            'photoboxStores' => $this->photoboxStoreOptions(),
+            'photoboxStoreIds' => $this->photoboxStoreIds($user),
         ]);
     }
 
@@ -148,6 +155,10 @@ class UserController extends Controller
 
         // assign role to user
         $user->syncRoles($request->selectedRoles);
+        // Form multipart tidak mengirim array kosong, jadi 'dikosongkan' dikenali dari penanda ini.
+        if ($request->boolean('photobox_store_ids_sent') || $request->has('photobox_store_ids')) {
+            $this->syncPhotoboxStores($user, $request->input('photobox_store_ids'));
+        }
 
         $afterRoles = $this->auditLogService->roleNames($request->selectedRoles);
         $after = $this->userPayload($user->fresh(), $afterRoles, $avatarChanged);
@@ -207,6 +218,37 @@ class UserController extends Controller
             'email' => $user->email,
             'avatar_changed' => $avatarChanged,
             'roles' => array_values($roles),
+            'photobox_store_ids' => $this->photoboxStoreIds($user),
         ];
+    }
+
+    /** Daftar toko untuk pilihan akses akun; kosong bila migrasi toko/akses belum jalan (fitur disembunyikan). */
+    private function photoboxStoreOptions(): array
+    {
+        if (! Schema::hasTable('photobox_stores') || ! Schema::hasTable('photobox_store_user')) {
+            return [];
+        }
+
+        return PhotoboxStore::query()->orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['id' => (int) $s->id, 'name' => $s->name])->all();
+    }
+
+    /** @return array<int, int> */
+    private function photoboxStoreIds(User $user): array
+    {
+        if (! Schema::hasTable('photobox_store_user')) {
+            return [];
+        }
+
+        return DB::table('photobox_store_user')->where('user_id', $user->id)->orderBy('store_id')->pluck('store_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    private function syncPhotoboxStores(User $user, mixed $ids): void
+    {
+        if (! Schema::hasTable('photobox_store_user')) {
+            return;
+        }
+
+        $ids = collect((array) $ids)->map(fn ($id) => (int) $id)->filter(fn ($id) => $id > 0)->unique()->values()->all();
+        $user->photoboxStores()->sync($ids);
     }
 }

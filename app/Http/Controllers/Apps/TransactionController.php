@@ -216,8 +216,8 @@ class TransactionController extends Controller
             'bankAccounts' => $bankAccounts,
             'qrisStaticConfig' => $paymentSetting?->qrisStaticConfig() ?? null,
             'shiftSummary' => $this->cashierShiftService->summarizeForDisplay($activeShift),
-            'photoboxStudios' => $this->cashierShiftService->studioOptions(),
-            'photoboxStores' => $this->cashierShiftService->storeOptions(),
+            'photoboxStudios' => $this->cashierShiftService->studioOptions(auth()->user()),
+            'photoboxStores' => $this->cashierShiftService->storeOptions(auth()->user()),
             'loyaltyTierOptions'  => $this->loyaltyService->tierOptions(),
             'memberRegistrationEnabled' => \App\Models\Setting::getBool('member_registration_pos_enabled', true),
             'generalVouchers'     => Promo::query()

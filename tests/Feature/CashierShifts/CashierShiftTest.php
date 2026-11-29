@@ -964,6 +964,135 @@ class CashierShiftTest extends TestCase
         $this->assertGreaterThanOrEqual(30, $long['hours_open']);
     }
 
+    private function twoStores(): array
+    {
+        $popsnap = \App\Models\PhotoboxStore::create(['name' => 'POPSNAP']);
+        $ccm = \App\Models\PhotoboxStore::create(['name' => 'CCM']);
+        $p1 = $this->inStore($this->studioWithSale('Studio 1990', 'PB-A-0001', 35000), $popsnap);
+        $c1 = $this->inStore($this->studioWithSale('Studio CCM', 'PB-A-0002', 50000), $ccm);
+
+        return [$popsnap, $ccm, $p1, $c1];
+    }
+
+    public function test_cashier_bound_to_a_store_only_gets_that_store_and_cannot_open_a_shift_elsewhere(): void
+    {
+        [$popsnap, $ccm, $p1, $c1] = $this->twoStores();
+        $svc = app(\App\Services\CashierShiftService::class);
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access']);
+        $cs->photoboxStores()->attach($ccm->id);
+        $free = $this->createUserWithPermissions(['cashier-shifts-access']); // belum diikat = perilaku lama (semua toko)
+
+        $this->assertSame(['CCM'], array_column($svc->storeOptions($cs)['stores'], 'name'));
+        $this->assertSame([], $svc->storeOptions($cs)['unassigned']);
+        $this->assertSame(['Studio CCM'], array_column($svc->studioOptions($cs), 'name'));
+        $this->assertSame(['CCM', 'POPSNAP'], array_column($svc->storeOptions($free)['stores'], 'name'));
+        $this->assertSame(['CCM', 'POPSNAP'], array_column($svc->storeOptions(null)['stores'], 'name'));
+
+        // toko lain / studio toko lain / studio-nya saja ditolak
+        foreach ([['storeId' => $popsnap->id, 'studioIds' => [], 'key' => 'photobox_store_id'], ['storeId' => null, 'studioIds' => [$p1->id], 'key' => 'photobox_studio_ids']] as $case) {
+            try {
+                $svc->openShift($cs, $cs, 0, null, $case['studioIds'], $case['storeId']);
+                $this->fail('Seharusnya ditolak: '.$case['key']);
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $this->assertArrayHasKey($case['key'], $e->errors());
+            }
+        }
+        $this->assertSame(0, CashierShift::query()->where('user_id', $cs->id)->count());
+
+        // studio milik toko lain yang terselip di pilihan toko sendiri dibuang diam-diam (tidak pernah ikut tersimpan)
+        $mixed = $svc->openShift($cs, $cs, 0, null, [$c1->id, $p1->id], $ccm->id);
+        $this->assertSame([$c1->id], $mixed->studioIds());
+        $mixed->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()]);
+
+        // tanpa pilihan: akun satu toko otomatis memegang tokonya, BUKAN "semua studio"
+        $shift = $svc->openShift($cs, $cs, 0);
+        $this->assertSame($ccm->id, (int) $shift->photobox_store_id);
+        $this->assertStringNotContainsString('POPSNAP', $svc->scopeLabel($shift));
+
+        // akun yang belum diikat tetap bebas memilih (kompatibel dengan akun lama)
+        $this->assertSame($popsnap->id, (int) $svc->openShift($free, $free, 0, null, [], $popsnap->id)->photobox_store_id);
+    }
+
+    public function test_cashier_with_several_stores_must_choose_one_and_admin_ignores_binding(): void
+    {
+        [$popsnap, $ccm] = $this->twoStores();
+        $svc = app(\App\Services\CashierShiftService::class);
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access']);
+        $cs->photoboxStores()->attach([$popsnap->id, $ccm->id]);
+        try {
+            $svc->openShift($cs, $cs, 0);
+            $this->fail('Harus memilih toko.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('photobox_store_id', $e->errors());
+        }
+
+        $admin = $this->createUserWithPermissions(['cashier-shifts-force-close']);
+        $admin->photoboxStores()->attach($ccm->id); // admin tidak dibatasi walau ada baris akses
+        $this->assertNull($svc->allowedStoreIds($admin));
+        $this->assertCount(2, $svc->storeOptions($admin)['stores']);
+    }
+
+    public function test_bound_cashier_sees_only_own_store_even_from_older_shifts_on_other_stores(): void
+    {
+        Permission::firstOrCreate(['name' => 'photobox-access', 'guard_name' => 'web']);
+        [$popsnap, $ccm] = $this->twoStores();
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access', 'photobox-access']);
+        // dulu belum diikat dan sempat membuka shift di POPSNAP (sudah ditutup) dan "semua studio"
+        $old = $this->storeShift($cs, now()->subHours(6), $popsnap->id);
+        $old->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()->subHours(4)]);
+        $allShift = $this->studioShift($cs, now()->subHours(3));
+        $allShift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()]);
+        $this->assertContains('PB-A-0001', $this->photoboxIndexProps($cs, ['period' => 'all'])['transactions']->pluck('order_no')->all());
+
+        $cs->photoboxStores()->attach($ccm->id); // lalu admin mengikatnya ke CCM
+        $props = $this->photoboxIndexProps($cs, ['period' => 'all']);
+        $this->assertSame(['PB-A-0002'], $props['transactions']->pluck('order_no')->all());
+        $this->assertSame(['CCM'], $props['stores']->pluck('name')->all());
+        $this->assertSame(['Studio CCM'], $props['studios']->pluck('name')->all());
+    }
+
+    public function test_deleting_a_store_never_turns_a_bound_cashier_into_unrestricted(): void
+    {
+        [$popsnap, $ccm] = $this->twoStores();
+        $svc = app(\App\Services\CashierShiftService::class);
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access']);
+        $cs->photoboxStores()->attach($ccm->id);
+        \DB::table('photobox_studios')->where('store_id', $ccm->id)->update(['store_id' => null]);
+        $ccm->delete();
+
+        $this->assertSame([$ccm->id], $svc->allowedStoreIds($cs));
+        $this->assertSame([], $svc->storeOptions($cs)['stores']);
+        $this->assertSame([], $svc->studioOptions($cs));
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $svc->openShift($cs, $cs, 0); // tidak jatuh ke "semua studio"
+    }
+
+    public function test_store_binding_is_ignored_until_its_migration_has_run(): void
+    {
+        [$popsnap, $ccm] = $this->twoStores();
+        $cs = $this->createUserWithPermissions(['cashier-shifts-access']);
+        $cs->photoboxStores()->attach($ccm->id);
+        \Illuminate\Support\Facades\Schema::drop('photobox_store_user');
+
+        $svc = app(\App\Services\CashierShiftService::class);
+        $this->assertNull($svc->allowedStoreIds($cs));
+        $this->assertCount(2, $svc->storeOptions($cs)['stores']);
+        $this->assertNotNull($svc->openShift($cs, $cs, 0, null, [], $popsnap->id));
+    }
+
+    public function test_user_form_saves_store_access_including_clearing_it(): void
+    {
+        [$popsnap, $ccm] = $this->twoStores();
+        $user = User::factory()->create();
+        $ctl = new \ReflectionMethod(\App\Http\Controllers\UserController::class, 'syncPhotoboxStores');
+        $ctl->setAccessible(true);
+        $obj = app(\App\Http\Controllers\UserController::class);
+        $ctl->invoke($obj, $user, [$ccm->id, 'x', 0, $ccm->id]);
+        $this->assertSame([$ccm->id], $user->photoboxStores()->pluck('photobox_stores.id')->all());
+        $ctl->invoke($obj, $user, []);
+        $this->assertSame([], $user->photoboxStores()->pluck('photobox_stores.id')->all());
+    }
+
     private function createUserWithPermissions(array $permissions): User
     {
         $user = User::factory()->create();
