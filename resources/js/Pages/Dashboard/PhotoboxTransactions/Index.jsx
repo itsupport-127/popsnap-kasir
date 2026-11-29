@@ -310,8 +310,25 @@ function StudioManager({ studios, stores, canManage, newToken, newTokenStudio, a
     );
 }
 
+const SUMMARY_STUDIO_LIMIT = 5;
+const SUMMARY_PRODUCT_LIMIT = 8;
+
+/** Tombol "Tampilkan lebih banyak / sedikit" di bawah tabel ringkasan yang panjang (tidak tampil bila barisnya masih sedikit). */
+function MoreToggle({ total, limit, open, onToggle }) {
+    if (total <= limit) return null;
+    return (
+        <div className="border-t border-slate-100 px-4 py-2.5 text-center dark:border-slate-800">
+            <button type="button" onClick={onToggle} className="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">
+                {open ? "Tampilkan lebih sedikit" : `Tampilkan lebih banyak (${total - limit} lagi)`}
+            </button>
+        </div>
+    );
+}
+
 export default function Index({ filters, range, transactions, summary, studios, stores = [], scope = null, galleryStatusOn, canManage, canEdit, canDelete, testCount = 0, apiUrl, newToken, newTokenStudio }) {
     const [showStudios, setShowStudios] = useState(!!newToken || studios.length === 0);
+    const [moreStudio, setMoreStudio] = useState(false); // ringkasan "Per studio" dipendekkan; "Tampilkan lebih banyak" membukanya
+    const [moreProduct, setMoreProduct] = useState(false);
     const form = useForm({ name: "" });
     const [editing, setEditing] = useState(null);
     const [waFor, setWaFor] = useState(null);
@@ -564,11 +581,12 @@ export default function Index({ filters, range, transactions, summary, studios, 
                         <Table>
                             <Table.Thead><tr><Table.Th>Studio</Table.Th><Table.Th className="text-right">Sesi</Table.Th><Table.Th className="text-right">Pendapatan</Table.Th></tr></Table.Thead>
                             <Table.Tbody>
-                                {summary.byStudio.length ? summary.byStudio.map((s) => (
+                                {summary.byStudio.length ? (moreStudio ? summary.byStudio : summary.byStudio.slice(0, SUMMARY_STUDIO_LIMIT)).map((s) => (
                                     <tr key={s.id}><Table.Td>{s.name}</Table.Td><Table.Td className="text-right">{s.sessions}</Table.Td><Table.Td className="text-right">{rupiah(s.revenue)}</Table.Td></tr>
                                 )) : <Table.Empty colSpan={3} message="Belum ada transaksi lunas pada periode ini." />}
                             </Table.Tbody>
                         </Table>
+                        <MoreToggle total={summary.byStudio.length} limit={SUMMARY_STUDIO_LIMIT} open={moreStudio} onToggle={() => setMoreStudio((v) => !v)} />
                     </Table.Card>
                 </div>
                 <div>
@@ -576,11 +594,12 @@ export default function Index({ filters, range, transactions, summary, studios, 
                         <Table>
                             <Table.Thead><tr><Table.Th>Produk</Table.Th><Table.Th className="text-right">Terjual</Table.Th><Table.Th className="text-right">Pendapatan</Table.Th></tr></Table.Thead>
                             <Table.Tbody>
-                                {summary.byTemplate.length ? summary.byTemplate.map((t) => (
+                                {summary.byTemplate.length ? (moreProduct ? summary.byTemplate : summary.byTemplate.slice(0, SUMMARY_PRODUCT_LIMIT)).map((t) => (
                                     <tr key={t.name}><Table.Td>{t.name}</Table.Td><Table.Td className="text-right">{t.qty}</Table.Td><Table.Td className="text-right">{rupiah(t.revenue)}</Table.Td></tr>
                                 )) : <Table.Empty colSpan={3} message="Belum ada data." />}
                             </Table.Tbody>
                         </Table>
+                        <MoreToggle total={summary.byTemplate.length} limit={SUMMARY_PRODUCT_LIMIT} open={moreProduct} onToggle={() => setMoreProduct((v) => !v)} />
                     </Table.Card>
                 </div>
             </div>
