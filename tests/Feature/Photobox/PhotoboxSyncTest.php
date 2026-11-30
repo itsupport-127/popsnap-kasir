@@ -65,6 +65,35 @@ class PhotoboxSyncTest extends TestCase
         $this->assertSame(35000, PhotoboxStats::summary(now()->startOfDay(), now()->endOfDay())['revenue']);
     }
 
+    public function test_paid_transaction_amount_and_test_flag_cannot_be_changed_by_resend(): void
+    {
+        [$studio, $token] = $this->studio();
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261130-0001', 'amount' => 35000]),
+        ]])->assertOk();
+
+        // kiriman ulang berstatus sama tapi nominal diturunkan & ditandai TEST: ditolak diam-diam, nilai lama dipertahankan
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261130-0001', 'amount' => 1000, 'is_test' => true]),
+        ]])->assertOk()->assertJsonPath('results.0.ok', true);
+
+        $this->assertDatabaseHas('photobox_transactions', ['order_no' => 'PB-EMMA-261130-0001', 'amount' => 35000, 'is_test' => false]);
+        $this->assertSame(35000, PhotoboxStats::summary(now()->startOfDay(), now()->endOfDay())['revenue']);
+    }
+
+    public function test_only_known_meta_keys_from_booth_are_stored(): void
+    {
+        [$studio, $token] = $this->studio();
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261130-0002', 'meta' => [
+                'promo_name' => 'Promo Natal', 'wa_number' => '628111', 'promo_redeemed' => true, 'evil' => ['<script>'],
+            ]]),
+        ]])->assertOk();
+
+        $meta = PhotoboxTransaction::where('order_no', 'PB-EMMA-261130-0002')->firstOrFail()->meta;
+        $this->assertSame(['promo_name' => 'Promo Natal'], $meta);
+    }
+
     public function test_unmarking_test_counts_revenue_and_is_pushed_to_booth_as_a_change(): void
     {
         [$studio, $token] = $this->studio();

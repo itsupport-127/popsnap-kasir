@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Validator;
  */
 class PhotoboxSyncController extends Controller
 {
+    /** Kunci `meta` yang boleh datang dari booth (lihat cloudSync.js di app booth). */
+    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name'];
+
     private const RANK = ['pending' => 0, 'failed' => 1, 'expired' => 1, 'paid' => 2, 'refunded' => 3];
 
     private function studio(Request $request): ?PhotoboxStudio
@@ -245,8 +248,24 @@ class PhotoboxSyncController extends Controller
                 continue;
             }
 
-            // Pemakaian kode diskon dicatat SEKALI saat transaksi lunas (kiriman ulang / susulan tidak menambah lagi).
+            // Hanya kunci meta yang memang dikirim app booth yang diterima, nilainya harus teks/angka biasa (bukan array/objek).
+            // Kunci milik kasir (wa_number, wa_name, promo_redeemed, promo_counted) tidak boleh dititipkan dari booth.
             $meta = $d['meta'] ?? null;
+            if (is_array($meta)) {
+                $meta = collect(array_intersect_key($meta, array_flip(self::BOOTH_META_KEYS)))
+                    ->filter(fn ($v) => is_scalar($v) || $v === null)
+                    ->map(fn ($v) => is_string($v) ? mb_substr($v, 0, 200) : $v)
+                    ->all() ?: null;
+            }
+            // Transaksi yang SUDAH lunas: nominal, metode, kode voucher, dan penanda TEST tidak boleh diubah oleh kiriman ulang dari booth
+            // (supaya omzet tidak bisa diubah belakangan). Perubahan nominal lewat edit manual di kasir.
+            if ($existing && $existing->status === 'paid') {
+                $d['amount'] = $existing->amount;
+                $d['method'] = $existing->method;
+                $d['voucher_code'] = $existing->voucher_code;
+                $isTest = (bool) $existing->is_test;
+            }
+            // Pemakaian kode diskon dicatat SEKALI saat transaksi lunas (kiriman ulang / susulan tidak menambah lagi).
             $code = is_array($meta) ? strtoupper(trim((string) ($meta['promo_code'] ?? ''))) : '';
             $already = (bool) ($existing?->meta['promo_redeemed'] ?? false);
             if ($already) { // tanda "sudah dihitung" tidak boleh hilang walau kiriman ulang tidak membawa meta

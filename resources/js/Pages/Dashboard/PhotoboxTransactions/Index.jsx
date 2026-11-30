@@ -9,6 +9,9 @@ import Swal from "sweetalert2";
 import toast from "react-hot-toast";
 import { IconBrandWhatsapp, IconCamera, IconCheck, IconChevronDown, IconCopy, IconExternalLink, IconFlask, IconKey, IconPencil, IconPlus, IconSearch, IconTrash, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
 
+// order_no berasal dari app booth (teks bebas sampai 64 karakter): HARUS di-escape sebelum masuk ke html SweetAlert.
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 const rupiah = (v = 0) =>
     new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(v);
 // Status booth dari laporan heartbeat: titik warna + label singkat; catatan rinci tampil sebagai baris kecil di bawahnya.
@@ -410,7 +413,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
     const removeTx = (t) => {
         Swal.fire({
             title: "Hapus transaksi?",
-            html: `<b>${t.order_no}</b><br/>${t.status === "paid" && t.amount > 0 ? `Pendapatan photobox akan berkurang ${rupiah(t.amount)}.` : "Transaksi ini tidak akan dihitung lagi."}`,
+            html: `<b>${escHtml(t.order_no)}</b><br/>${t.status === "paid" && t.amount > 0 ? `Pendapatan photobox akan berkurang ${rupiah(t.amount)}.` : "Transaksi ini tidak akan dihitung lagi."}`,
             icon: "warning",
             showCancelButton: true,
             confirmButtonColor: "#ef4444",
@@ -426,7 +429,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
         const toTest = !t.is_test;
         Swal.fire({
             title: toTest ? "Tandai sebagai TEST?" : "Tandai sebagai transaksi asli?",
-            html: `<b>${t.order_no}</b><br/>${toTest ? "Transaksi ini tidak akan dihitung sebagai pendapatan, shift, dan dashboard." : `Transaksi ini akan dihitung sebagai pendapatan${t.amount > 0 ? ` (${rupiah(t.amount)})` : ""}.`}`,
+            html: `<b>${escHtml(t.order_no)}</b><br/>${toTest ? "Transaksi ini tidak akan dihitung sebagai pendapatan, shift, dan dashboard." : `Transaksi ini akan dihitung sebagai pendapatan${t.amount > 0 ? ` (${rupiah(t.amount)})` : ""}.`}`,
             icon: "question",
             showCancelButton: true,
             confirmButtonText: toTest ? "Ya, tandai TEST" : "Ya, ini transaksi asli",
