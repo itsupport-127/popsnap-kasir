@@ -17,3 +17,4 @@ if (config('services.db_backup.schedule')) {
 }
 Schedule::command('photobox:pull-gallery')->everyMinute()->withoutOverlapping();
 Schedule::command('cashier-shifts:close-forgotten')->hourly()->withoutOverlapping();
+Schedule::command('cashier-shifts:run-schedule')->everyMinute()->withoutOverlapping();

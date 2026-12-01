@@ -710,9 +710,9 @@ class CashierShiftService
      * selisih dikosongkan (bukan dikarang); status "force_closed" + catatan. Admin/kasir bisa mengisi kas fisik
      * sesudahnya lewat form koreksi di halaman shift.
      */
-    public function autoCloseForgottenShift(CashierShift $shift): ?CashierShift
+    public function autoCloseForgottenShift(CashierShift $shift, ?string $note = null): ?CashierShift
     {
-        return DB::transaction(function () use ($shift) {
+        return DB::transaction(function () use ($shift, $note) {
             $locked = CashierShift::query()->lockForUpdate()->find($shift->id);
             if (! $locked || ! $locked->isOpen()) {
                 return null;
@@ -724,7 +724,7 @@ class CashierShiftService
                 'cash_difference' => null,
                 'closed_at' => now(),
                 'closed_by' => null,
-                'close_notes' => "Ditutup otomatis oleh sistem: shift terbuka {$hours} jam tanpa ditutup. Kas fisik belum dihitung — isi lewat \"Koreksi kas fisik\" di halaman shift.",
+                'close_notes' => $note ?? "Ditutup otomatis oleh sistem: shift terbuka {$hours} jam tanpa ditutup. Kas fisik belum dihitung — isi lewat \"Koreksi kas fisik\" di halaman shift.",
                 'status' => CashierShift::STATUS_FORCE_CLOSED,
             ]);
 
@@ -927,7 +927,7 @@ class CashierShiftService
         return config('cashier_shift_report.recipients', []);
     }
 
-    public function sendClosingReportEmail(CashierShift $shift, User $actor): CashierShift
+    public function sendClosingReportEmail(CashierShift $shift, ?User $actor): CashierShift
     {
         if ($shift->isOpen()) {
             throw ValidationException::withMessages([
@@ -948,7 +948,7 @@ class CashierShiftService
         $shift->update([
             'report_email_sent_at' => now(),
             'report_email_sent_to' => implode(', ', $recipients),
-            'report_email_sent_by' => $actor->id,
+            'report_email_sent_by' => $actor?->id, // null = dikirim otomatis oleh jadwal toko
         ]);
 
         return $shift->fresh(['user:id,name', 'openedBy:id,name', 'closedBy:id,name', 'reportEmailSentBy:id,name']);

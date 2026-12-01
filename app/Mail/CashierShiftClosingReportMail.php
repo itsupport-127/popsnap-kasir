@@ -3,7 +3,9 @@
 namespace App\Mail;
 
 use App\Models\CashierShift;
+use App\Models\PhotoboxStoreSchedule;
 use App\Services\CashierShiftService;
+use App\Services\StoreScheduleService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -45,8 +47,14 @@ class CashierShiftClosingReportMail extends Mailable
     {
         $storeLabel = config('cashier_shift_report.store_label', 'POPSNAP');
 
+        $suffix = match ($this->summary['source'] ?? 'all') {
+            PhotoboxStoreSchedule::SOURCE_MANUAL => ' (KASIR)',
+            PhotoboxStoreSchedule::SOURCE_PHOTOBOX => ' (PHOTOBOX)',
+            default => '',
+        };
+
         return new Envelope(
-            subject: mb_strtoupper("Tutup Kasir {$storeLabel} {$this->dateLabel}"),
+            subject: mb_strtoupper("Tutup Kasir {$storeLabel} {$this->dateLabel}").$suffix,
         );
     }
 
@@ -75,23 +83,39 @@ class CashierShiftClosingReportMail extends Mailable
         // Penjualan booth Photobox (lunas, bukan transaksi uji) selama shift ikut masuk laporan.
         $photobox = $service->photoboxTotalsFor($shift);
         $photoboxTotal = $photobox['photobox_sales_total'];
+
+        // Sumber isi laporan diatur per toko (Jadwal & laporan toko): keduanya | kasir manual saja | photobox saja.
+        $source = app(StoreScheduleService::class)->reportSourceFor($shift);
+        $showStore = $source !== PhotoboxStoreSchedule::SOURCE_PHOTOBOX;
+        $showPhotobox = $source !== PhotoboxStoreSchedule::SOURCE_MANUAL;
+        if (! $showStore) {
+            $cash = 0;
+            $qris = 0;
+            $storeTotal = 0;
+        }
+        if (! $showPhotobox) {
+            $photoboxTotal = 0;
+        }
         $total = $storeTotal + $photoboxTotal;
-        $expense = (int) $shift->expense_total;
+        $expense = $showStore ? (int) $shift->expense_total : 0;
 
         return [
+            'source' => $source,
+            'show_store' => $showStore,
+            'show_photobox' => $showPhotobox,
             'cash' => $cash,
             'qris' => $qris,
             'photobox' => $photoboxTotal,
-            'photobox_count' => $photobox['photobox_transactions_count'],
-            'photobox_recap' => $service->calculatePhotoboxRecap($shift),
+            'photobox_count' => $showPhotobox ? $photobox['photobox_transactions_count'] : 0,
+            'photobox_recap' => $showPhotobox ? $service->calculatePhotoboxRecap($shift) : ['sessions' => 0, 'items' => []],
             'studios' => $service->studiosOf($shift),
             'studio_label' => $service->scopeLabel($shift),
             'store_total' => $storeTotal,
             'total' => $total,
             'expense' => $expense,
-            'note' => $shift->expense_notes,
+            'note' => $showStore ? $shift->expense_notes : null,
             // Rekap item terjual (per kategori) supaya penerima laporan langsung tahu paket apa saja yang laku.
-            'items' => $service->calculateItemRecap($shift),
+            'items' => $showStore ? $service->calculateItemRecap($shift) : null,
         ];
     }
 }

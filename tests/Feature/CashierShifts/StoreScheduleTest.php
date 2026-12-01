@@ -1,0 +1,320 @@
+<?php
+
+namespace Tests\Feature\CashierShifts;
+
+use App\Mail\CashierShiftClosingReportMail;
+use App\Models\CashierShift;
+use App\Models\PhotoboxStore;
+use App\Models\PhotoboxStoreSchedule;
+use App\Models\User;
+use App\Services\CashierShiftService;
+use App\Services\StoreScheduleService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+/** Jadwal buka/tutup shift otomatis per toko + pilihan sumber laporan email. Senin 2026-11-30 (hari ke-1). */
+class StoreScheduleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite(); // halaman error Inertia (mis. 403) tidak boleh bergantung pada build Vite di sandbox
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function at(string $time, string $date = '2026-11-30'): Carbon
+    {
+        return Carbon::parse("$date $time:00");
+    }
+
+    private function user(): User
+    {
+        return User::factory()->create();
+    }
+
+    private function store(string $name = 'POPSNAP'): PhotoboxStore
+    {
+        return PhotoboxStore::create(['name' => $name]);
+    }
+
+    private function schedule(PhotoboxStore $store, array $attrs = []): PhotoboxStoreSchedule
+    {
+        return PhotoboxStoreSchedule::create(array_merge([
+            'store_id' => $store->id,
+            'auto_open_enabled' => false,
+            'auto_close_enabled' => true,
+            'opening_cash' => 0,
+            'days' => PhotoboxStoreSchedule::defaultDays(), // 09:00-21:00 semua hari
+            'report_source' => 'all',
+            'auto_email_enabled' => false,
+        ], $attrs));
+    }
+
+    private function openShiftAt(User $u, PhotoboxStore $store, string $time, string $date = '2026-11-30'): CashierShift
+    {
+        Carbon::setTestNow($this->at($time, $date));
+
+        return app(CashierShiftService::class)->openShift($u, $u, 100000, null, [], $store->id);
+    }
+
+    private function tick(string $time, string $date = '2026-11-30'): array
+    {
+        Carbon::setTestNow($this->at($time, $date));
+
+        return app(StoreScheduleService::class)->tick();
+    }
+
+    public function test_auto_close_waits_for_closing_time_then_closes_without_inventing_cash_and_is_idempotent(): void
+    {
+        $store = $this->store();
+        $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00');
+
+        $this->assertSame(0, $this->tick('20:59')['closed'], 'sebelum jam tutup: dibiarkan');
+        $this->assertTrue($shift->fresh()->isOpen());
+
+        $this->assertSame(1, $this->tick('21:00')['closed'], 'tepat jam tutup: ditutup');
+        $s = $shift->fresh();
+        $this->assertSame(CashierShift::STATUS_FORCE_CLOSED, $s->status);
+        $this->assertNull($s->actual_cash);
+        $this->assertNull($s->cash_difference);
+        $this->assertNull($s->closed_by);
+        $this->assertStringContainsString('sesuai jadwal toko POPSNAP', $s->close_notes);
+        $this->assertStringContainsString('21:00', $s->close_notes);
+
+        $this->assertSame(0, $this->tick('21:05')['closed'], 'putaran berikutnya tidak menyentuh lagi');
+    }
+
+    public function test_auto_close_off_or_other_store_or_overtime_shift_is_left_alone(): void
+    {
+        $a = $this->store('A');
+        $b = $this->store('B');
+        $this->schedule($a, ['auto_close_enabled' => false]);
+        $this->schedule($b);
+        $sa = $this->openShiftAt($this->user(), $a, '10:00');
+        $sb = $this->openShiftAt($this->user(), $b, '10:00');
+        $late = $this->store('C');
+        $this->schedule($late);
+        $sl = $this->openShiftAt($this->user(), $late, '21:30'); // dibuka SETELAH jam tutup: lembur, tidak ditutup jadwal
+
+        $r = $this->tick('22:00');
+        $this->assertSame(1, $r['closed']);
+        $this->assertTrue($sa->fresh()->isOpen(), 'tombol tutup otomatis mati');
+        $this->assertFalse($sb->fresh()->isOpen());
+        $this->assertTrue($sl->fresh()->isOpen(), 'shift lembur tidak ditutup jadwal');
+    }
+
+    public function test_forgotten_shift_from_yesterday_is_closed_using_the_day_it_was_opened(): void
+    {
+        $store = $this->store();
+        $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00', '2026-11-29'); // Minggu, tidak ditutup
+        $this->assertSame(1, $this->tick('08:00')['closed'], 'jam tutup kemarin sudah lewat: ditutup walau hari ini belum buka');
+        $this->assertFalse($shift->fresh()->isOpen());
+    }
+
+    public function test_holiday_has_no_closing_time(): void
+    {
+        $store = $this->store();
+        $days = PhotoboxStoreSchedule::defaultDays();
+        $days[1]['open'] = false; // Senin libur
+        $this->schedule($store, ['days' => $days]);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00');
+        $this->assertSame(0, $this->tick('23:00')['closed']);
+        $this->assertTrue($shift->fresh()->isOpen());
+    }
+
+    public function test_auto_close_sends_report_email_only_when_enabled_and_never_breaks_when_no_recipient(): void
+    {
+        Mail::fake();
+        config(['cashier_shift_report.recipients' => ['owner@example.com']]);
+        $on = $this->store('ON');
+        $off = $this->store('OFF');
+        $this->schedule($on, ['auto_email_enabled' => true]);
+        $this->schedule($off, ['auto_email_enabled' => false]);
+        $s1 = $this->openShiftAt($this->user(), $on, '10:00');
+        $this->openShiftAt($this->user(), $off, '10:00');
+
+        $r = $this->tick('21:00');
+        $this->assertSame(2, $r['closed']);
+        $this->assertSame(1, $r['emailed']);
+        Mail::assertSent(CashierShiftClosingReportMail::class, 1);
+        $s1 = $s1->fresh();
+        $this->assertNotNull($s1->report_email_sent_at);
+        $this->assertNull($s1->report_email_sent_by, 'dikirim sistem, bukan orang');
+
+        // tanpa penerima: shift tetap tertutup, tidak melempar error
+        config(['cashier_shift_report.recipients' => []]);
+        $third = $this->store('THIRD');
+        $this->schedule($third, ['auto_email_enabled' => true]);
+        $s3 = $this->openShiftAt($this->user(), $third, '10:00', '2026-12-01');
+        $r = $this->tick('21:00', '2026-12-01');
+        $this->assertFalse($s3->fresh()->isOpen());
+        $this->assertSame(0, $r['emailed']);
+    }
+
+    public function test_auto_open_opens_once_per_day_within_hours_in_the_chosen_cashiers_name(): void
+    {
+        $store = $this->store();
+        $cashier = $this->user();
+        $this->schedule($store, ['auto_close_enabled' => false, 'auto_open_enabled' => true, 'open_cashier_id' => $cashier->id, 'opening_cash' => 150000]);
+
+        $this->assertSame(0, $this->tick('08:59')['opened'], 'sebelum jam buka');
+        $this->assertSame(1, $this->tick('09:00')['opened'], 'tepat jam buka');
+        $shift = CashierShift::query()->where('photobox_store_id', $store->id)->first();
+        $this->assertSame($cashier->id, $shift->user_id);
+        $this->assertSame(150000, (int) $shift->opening_cash);
+        $this->assertStringContainsString('Dibuka otomatis', (string) $shift->notes);
+
+        $this->assertSame(0, $this->tick('09:01')['opened'], 'sudah ada shift toko ini hari ini');
+
+        // kasir menutup sendiri siang hari: jadwal tidak membuka lagi di hari yang sama
+        Carbon::setTestNow($this->at('12:00'));
+        app(CashierShiftService::class)->closeShift($shift, $cashier, 150000);
+        $this->assertSame(0, $this->tick('13:00')['opened']);
+        $this->assertSame(1, CashierShift::query()->count());
+
+        // hari berikutnya buka lagi
+        $this->assertSame(1, $this->tick('09:00', '2026-12-01')['opened']);
+        $this->assertSame(2, CashierShift::query()->count());
+    }
+
+    public function test_auto_open_skips_after_closing_time_on_holiday_without_cashier_or_when_disabled(): void
+    {
+        $store = $this->store();
+        $cashier = $this->user();
+        $days = PhotoboxStoreSchedule::defaultDays();
+        $days[2]['open'] = false; // Selasa libur
+        $sch = $this->schedule($store, ['auto_close_enabled' => false, 'auto_open_enabled' => true, 'open_cashier_id' => $cashier->id, 'days' => $days]);
+
+        $this->assertSame(0, $this->tick('21:00')['opened'], 'sudah lewat jam tutup');
+        $this->assertSame(0, $this->tick('10:00', '2026-12-01')['opened'], 'hari libur');
+        $sch->update(['open_cashier_id' => null]);
+        $this->assertSame(0, $this->tick('10:00')['opened'], 'belum ada akun kasir');
+        $sch->update(['open_cashier_id' => $cashier->id, 'auto_open_enabled' => false]);
+        $this->assertSame(0, $this->tick('10:00')['opened'], 'tombol buka otomatis mati');
+        $this->assertSame(0, CashierShift::query()->count());
+    }
+
+    public function test_auto_open_failure_does_not_crash_and_retries_later(): void
+    {
+        Cache::flush();
+        $a = $this->store('A');
+        $b = $this->store('B');
+        $cashier = $this->user();
+        $this->openShiftAt($cashier, $b, '08:00'); // akun ini masih memegang shift terbuka di toko lain
+        $this->schedule($a, ['auto_close_enabled' => false, 'auto_open_enabled' => true, 'open_cashier_id' => $cashier->id]);
+
+        $this->assertSame(0, $this->tick('09:00')['opened']);
+        $this->assertSame(1, CashierShift::query()->count());
+        $this->assertSame(0, $this->tick('09:01')['opened'], 'gagal baru saja: tidak diulang tiap menit');
+    }
+
+    public function test_report_source_manual_photobox_or_all_changes_the_email_content(): void
+    {
+        $store = $this->store();
+        $sch = $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00');
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now(), 'cash_sales_total' => 50000, 'non_cash_sales_total' => 20000, 'expense_total' => 5000, 'expense_notes' => 'galon']);
+
+        $all = (new CashierShiftClosingReportMail($shift->fresh()));
+        $this->assertSame('all', $all->summary['source']);
+        $this->assertStringContainsString('QRIS Photobox', $all->render());
+        $this->assertStringContainsString('Cash', $all->render());
+        $this->assertStringNotContainsString('(KASIR)', $all->envelope()->subject);
+
+        $sch->update(['report_source' => 'manual']);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $html = $m->render();
+        $this->assertSame(70000, $m->summary['total']);
+        $this->assertStringContainsString('QRIS Toko', $html);
+        $this->assertStringNotContainsString('QRIS Photobox', $html);
+        $this->assertStringNotContainsString('Total photobox', $html);
+        $this->assertStringContainsString('(KASIR)', $m->envelope()->subject);
+
+        $sch->update(['report_source' => 'photobox']);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $html = $m->render();
+        $this->assertSame(0, $m->summary['cash']);
+        $this->assertSame(0, $m->summary['qris']);
+        $this->assertSame(0, $m->summary['total'], 'kasir manual tidak ikut; photobox kosong di tes ini');
+        $this->assertStringContainsString('QRIS Photobox', $html);
+        $this->assertStringNotContainsString('QRIS Toko', $html);
+        $this->assertStringNotContainsString('Item Terjual · KASIR', $html);
+        $this->assertStringNotContainsString('galon', $html);
+        $this->assertStringContainsString('(PHOTOBOX)', $m->envelope()->subject);
+    }
+
+    public function test_shift_without_schedule_row_or_store_keeps_the_old_report(): void
+    {
+        $u = $this->user();
+        $shift = app(CashierShiftService::class)->openShift($u, $u, 0, null, [], null);
+        $this->assertSame('all', app(StoreScheduleService::class)->reportSourceFor($shift));
+        $store = $this->store();
+        $s2 = $this->openShiftAt($this->user(), $store, '10:00');
+        $this->assertSame('all', app(StoreScheduleService::class)->reportSourceFor($s2), 'toko tanpa baris jadwal');
+    }
+
+    public function test_only_admin_can_save_a_schedule_and_it_validates_input(): void
+    {
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'photobox-manage', 'guard_name' => 'web']);
+        $store = $this->store();
+        $cashier = $this->user();
+        $payload = fn (array $o = []) => array_merge([
+            'auto_open_enabled' => false, 'auto_close_enabled' => true, 'open_cashier_id' => null, 'opening_cash' => 0,
+            'days' => PhotoboxStoreSchedule::defaultDays(), 'report_source' => 'manual', 'auto_email_enabled' => true,
+        ], $o);
+
+        $notAdmin = $this->user();
+        $notAdmin->givePermissionTo('photobox-manage');
+        $this->actingAs($notAdmin)->put(route('photobox-store-schedules.update', $store), $payload())->assertForbidden();
+
+        $admin = $this->user();
+        $admin->assignRole('admin');
+        $admin->givePermissionTo('photobox-manage');
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload())->assertSessionHasNoErrors();
+        $row = PhotoboxStoreSchedule::where('store_id', $store->id)->first();
+        $this->assertSame('manual', $row->report_source);
+        $this->assertTrue($row->auto_email_enabled);
+        $this->assertCount(7, $row->days);
+
+        $bad = PhotoboxStoreSchedule::defaultDays();
+        $bad[3] = ['open' => true, 'from' => '20:00', 'to' => '10:00'];
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['days' => $bad]))->assertSessionHasErrors('days');
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['report_source' => 'semua']))->assertSessionHasErrors('report_source');
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['auto_open_enabled' => true]))->assertSessionHasErrors('open_cashier_id');
+
+        // akun yang dibatasi ke toko lain tidak boleh jadi pembuka toko ini
+        $other = $this->store('LAIN');
+        DB::table('photobox_store_user')->insert(['user_id' => $cashier->id, 'store_id' => $other->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['auto_open_enabled' => true, 'open_cashier_id' => $cashier->id]))->assertSessionHasErrors('open_cashier_id');
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $other), $payload(['auto_open_enabled' => true, 'open_cashier_id' => $cashier->id, 'opening_cash' => 100000]))->assertSessionHasNoErrors();
+        $this->assertSame(100000, (int) PhotoboxStoreSchedule::where('store_id', $other->id)->value('opening_cash'));
+    }
+
+    public function test_command_runs_and_dry_run_changes_nothing(): void
+    {
+        $store = $this->store();
+        $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00');
+        Carbon::setTestNow($this->at('21:30'));
+        $this->artisan('cashier-shifts:run-schedule --dry-run')->assertSuccessful();
+        $this->assertTrue($shift->fresh()->isOpen());
+        $this->artisan('cashier-shifts:run-schedule')->assertSuccessful();
+        $this->assertFalse($shift->fresh()->isOpen());
+    }
+}

@@ -11,6 +11,7 @@ use App\Http\Controllers\Apps\GoodsReceivingController;
 use App\Http\Controllers\Apps\MemberController;
 use App\Http\Controllers\Apps\PaymentSettingController;
 use App\Http\Controllers\Apps\PhotoboxTransactionController;
+use App\Http\Controllers\Apps\StoreScheduleController;
 use App\Http\Controllers\Apps\PromoController;
 use App\Http\Controllers\Apps\ProductController;
 use App\Http\Controllers\Apps\PurchaseOrderController;
@@ -130,6 +131,8 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth', 'verified']], fu
     Route::post('photobox-stores', [PhotoboxTransactionController::class, 'storeStore'])->middleware('permission:photobox-manage')->name('photobox-stores.store');
     Route::put('photobox-stores/{store}', [PhotoboxTransactionController::class, 'updateStore'])->middleware('permission:photobox-manage')->name('photobox-stores.update');
     Route::delete('photobox-stores/{store}', [PhotoboxTransactionController::class, 'destroyStore'])->middleware('permission:photobox-manage')->name('photobox-stores.destroy');
+    Route::get('photobox-store-schedules', [StoreScheduleController::class, 'index'])->middleware('permission:photobox-manage')->name('photobox-store-schedules.index');
+    Route::put('photobox-store-schedules/{store}', [StoreScheduleController::class, 'update'])->middleware('permission:photobox-manage')->name('photobox-store-schedules.update');
     Route::get('audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit-logs-access')->name('audit-logs.index');
     Route::get('audit-logs/{auditLog}', [AuditLogController::class, 'show'])->middleware('permission:audit-logs-access')->name('audit-logs.show');
     Route::get('cashier-shifts', [CashierShiftController::class, 'index'])->middleware('permission:cashier-shifts-access')->name('cashier-shifts.index');

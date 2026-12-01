@@ -21,6 +21,11 @@
                     <tr>
                         <td style="padding:24px 28px 8px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+                                @php
+                                    $showStore = $summary['show_store'] ?? true;
+                                    $showPhotobox = $summary['show_photobox'] ?? true;
+                                @endphp
+                                @if ($showStore)
                                 <tr>
                                     <td style="padding:6px 0;color:#64748b;width:40%;">Cash</td>
                                     <td style="padding:6px 0;text-align:right;font-weight:600;">{{ $rp($summary['cash']) }}</td>
@@ -29,14 +34,18 @@
                                     <td style="padding:6px 0;color:#64748b;">QRIS Toko <span style="font-size:12px;color:#94a3b8;">(kasir)</span></td>
                                     <td style="padding:6px 0;text-align:right;font-weight:600;">{{ $rp($summary['qris']) }}</td>
                                 </tr>
+                                @endif
+                                @if ($showPhotobox)
                                 <tr>
                                     <td style="padding:6px 0;color:#64748b;">QRIS Photobox <span style="font-size:12px;color:#94a3b8;">({{ (int) ($summary['photobox_count'] ?? 0) }} transaksi)</span></td>
                                     <td style="padding:6px 0;text-align:right;font-weight:600;">{{ $rp($summary['photobox'] ?? 0) }}</td>
                                 </tr>
+                                @endif
                                 <tr>
                                     <td style="padding:10px 0 6px;color:#0f172a;border-top:1px solid #e2e8f0;font-weight:700;">Total Penjualan</td>
                                     <td style="padding:10px 0 6px;text-align:right;border-top:1px solid #e2e8f0;font-weight:700;">{{ $rp($summary['total']) }}</td>
                                 </tr>
+                                @if ($showStore && $showPhotobox)
                                 <tr>
                                     <td style="padding:2px 0 2px 12px;font-size:12px;color:#94a3b8;">↳ dari Kasir (manual): Cash + QRIS Toko</td>
                                     <td style="padding:2px 0;text-align:right;font-size:12px;color:#94a3b8;">{{ $rp((int) ($summary['cash'] ?? 0) + (int) ($summary['qris'] ?? 0)) }}</td>
@@ -45,12 +54,16 @@
                                     <td style="padding:2px 0 8px 12px;font-size:12px;color:#94a3b8;">↳ dari App Photobox (booth)</td>
                                     <td style="padding:2px 0 8px;text-align:right;font-size:12px;color:#94a3b8;">{{ $rp($summary['photobox'] ?? 0) }}</td>
                                 </tr>
+                                @endif
+                                @if ($showStore)
                                 <tr>
                                     <td style="padding:6px 0;color:#64748b;">Pengeluaran</td>
                                     <td style="padding:6px 0;text-align:right;font-weight:600;color:#b45309;">{{ $rp($summary['expense']) }}</td>
                                 </tr>
+                                @endif
                             </table>
 
+                            @if ($showStore)
                             @php
                                 $recap = $summary['items'] ?? ['groups' => [], 'totals' => ['net_qty' => 0, 'net_revenue' => 0, 'returned' => 0]];
                                 $diff = (int) ($summary['store_total'] ?? $summary['total'] ?? 0) - (int) ($recap['totals']['net_revenue'] ?? 0);
@@ -100,7 +113,9 @@
                                     </table>
                                 @endif
                             </div>
+                            @endif
 
+                            @if ($showPhotobox)
                             @php
                                 $pbRecap = $summary['photobox_recap'] ?? ['sessions' => 0, 'items' => []];
                             @endphp
@@ -144,11 +159,14 @@
                                     </table>
                                 @endif
                             </div>
+                            @endif
 
+                            @if ($showStore)
                             <div style="margin-top:16px;padding:14px 16px;background-color:#f8fafc;border-radius:10px;border:1px solid #e2e8f0;">
                                 <p style="margin:0 0 4px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Note</p>
                                 <p style="margin:0;font-size:14px;color:#1e293b;white-space:pre-line;">{{ $summary['note'] ?: '-' }}</p>
                             </div>
+                            @endif
                         </td>
                     </tr>
                     <tr>

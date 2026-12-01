@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, Link, router, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import useLiveRefresh from "@/Hooks/useLiveRefresh";
 import Table from "@/Components/Dashboard/Table";
@@ -271,6 +271,9 @@ function StudioManager({ studios, stores, canManage, newToken, newTokenStudio, a
                     <h2 className="text-base font-bold text-slate-900 dark:text-white">Toko &amp; studio</h2>
                     <p className="text-xs text-slate-500">Kelompokkan studio per toko. Shift kasir bisa memegang satu toko lengkap atau hanya sebagian studionya.</p>
                 </div>
+                {canManage && (
+                    <Link href={route("photobox-store-schedules.index")} className="inline-flex shrink-0 items-center rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200">Jadwal &amp; laporan toko</Link>
+                )}
                 {canManage && (
                     <form onSubmit={(e) => { e.preventDefault(); const n = storeName.trim(); if (n) addStore(n, () => setStoreName("")); }} className="flex w-full gap-2 sm:w-auto">
                         <input value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="Nama toko baru, mis. CCM" className={`${field} min-w-0 flex-1 sm:w-60`} maxLength={100} />

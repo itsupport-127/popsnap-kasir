@@ -219,6 +219,18 @@ Masalah: saat buka shift, akun kasir bisa memilih toko/studio mana saja.
 - `photoboxScopeFor()`: transaksi dan filter akun terbatas dipotong ke toko akunnya, juga untuk shift lama di toko lain.
 - Sebelum migrasi dijalankan, semua pembatasan ini dilewati (tidak error). Setelah `php artisan migrate`, isi akses toko tiap kasir di menu Pengguna.
 
+### 2d. Jadwal toko: buka/tutup shift otomatis + isi laporan email (30 Nov 2026)
+
+- Menu: Transaksi Photobox > "Toko & studio" > tombol **Jadwal & laporan toko** (hanya admin). Satu kartu per toko.
+- Tabel baru `photobox_store_schedules` (migrasi `2026_11_30_000100`). Tidak ada baris untuk sebuah toko = tidak ada otomatisasi (perilaku lama).
+- Per toko: jam buka-tutup tiap hari (7 hari, bisa libur; jam tutup harus setelah jam buka); **Buka shift otomatis** (on/off, akun kasir, modal awal tetap); **Tutup shift otomatis** (on/off); **Kirim laporan email otomatis** setelah tutup otomatis (on/off); **Isi laporan email**: Keduanya / Kasir manual saja / Photobox saja.
+- Tugas `cashier-shifts:run-schedule` jalan tiap menit (`routes/console.php`; butuh `schedule:run` di cron seperti tugas lain). Jam memakai zona waktu aplikasi (`APP_TIMEZONE`); halaman jadwal menampilkan zona dan jam server.
+- Buka otomatis: hanya di dalam jam buka, sekali per hari per toko (kalau belum ada shift toko itu sejak jam buka), atas nama akun yang dipilih (aturan akses toko tetap berlaku). Kalau gagal (mis. akun masih memegang shift di toko lain) dicatat di log dan dicoba lagi 10 menit kemudian.
+- Tutup otomatis: shift terbuka toko itu ditutup setelah jam tutup hari saat shift dibuka (shift yang dibuka setelah jam tutup / lembur tidak ditutup jadwal; batas 48 jam yang lama tetap). Status "ditutup paksa", kas fisik dikosongkan (tidak dikarang), diisi lewat Koreksi kas fisik. Tercatat di audit log (`cashier_shift.schedule_opened/closed`).
+- Sumber laporan hanya mengubah ISI EMAIL (baik otomatis maupun tombol kirim manual): "Kasir manual saja" menyembunyikan Photobox; "Photobox saja" menyembunyikan Cash/QRIS toko, pengeluaran, dan item kasir. Subjek diberi akhiran (KASIR) / (PHOTOBOX). Halaman shift dan ringkasan di layar tidak berubah.
+- Tes: `tests/Feature/CashierShifts/StoreScheduleTest.php` (12 tes). Suite penuh: 64 gagal, sama dengan baseline sandbox (Vite manifest / pricing_rules).
+- Jalankan `php artisan migrate`. [belum teruji di server/jam sungguhan]
+
 ## 7. Daftar terbuka (belum dikerjakan / menunggu keputusan)
 
 1. Penyebab "download semua hanya sebagian" di galeri (butuh data dari perangkat tamu).
