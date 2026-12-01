@@ -26,7 +26,10 @@ class GalleryStatus
         if (! $url || ! $base) {
             return null;
         }
-        if (strcasecmp((string) parse_url($url, PHP_URL_HOST), (string) parse_url($base, PHP_URL_HOST)) !== 0) {
+        // Host harus sama dengan galeri yang dikonfigurasi, atau subdomain-nya (galeri per brand: papyrus.galeri.contoh.id).
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        $baseHost = strtolower((string) parse_url($base, PHP_URL_HOST));
+        if ($host === '' || $baseHost === '' || ($host !== $baseHost && ! str_ends_with($host, '.'.$baseHost))) {
             return null;
         }
 

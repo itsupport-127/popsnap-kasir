@@ -22,6 +22,8 @@ class GalleryStatusTest extends TestCase
         config(['services.popsnap_gallery.url' => 'https://galeri.contoh.id']);
         $this->assertSame('K7M29QXH4Bab', GalleryStatus::tokenFromUrl('https://galeri.contoh.id/s/K7M29QXH4Bab'));
         $this->assertNull(GalleryStatus::tokenFromUrl('https://jahat.example/s/K7M29QXH4Bab'), 'host lain tidak boleh dipanggil');
+        $this->assertSame('K7M29QXH4Bab', GalleryStatus::tokenFromUrl('https://papyrus.galeri.contoh.id:8588/s/K7M29QXH4Bab'), 'subdomain brand ikut dikenali');
+        $this->assertNull(GalleryStatus::tokenFromUrl('https://jahatgaleri.contoh.id/s/K7M29QXH4Bab'), 'bukan subdomain, hanya akhiran mirip');
         $this->assertNull(GalleryStatus::tokenFromUrl(null));
 
         config(['services.popsnap_gallery.url' => null]);
