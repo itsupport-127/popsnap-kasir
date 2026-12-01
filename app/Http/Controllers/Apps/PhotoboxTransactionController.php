@@ -10,6 +10,7 @@ use App\Models\PhotoboxTransaction;
 use App\Models\Transaction;
 use App\Services\CashierShiftService;
 use App\Services\GalleryStatus;
+use App\Services\PhotoboxAttempts;
 use App\Services\PhotoboxDiscountService;
 use App\Services\PhotoboxStats;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +56,9 @@ class PhotoboxTransactionController extends Controller
             $studioId = null; // studio di luar cakupan diabaikan
         }
 
+        // Percobaan bayar yang tidak jadi dilipat ke baris terakhirnya. Saat memfilter status / mencari, semua baris tampil apa adanya.
+        $groupAttempts = ! $filters['status'] && ! $filters['search'];
+
         $transactions = PhotoboxTransaction::query()
             ->with('studio:id,name')
             ->where(function ($q) use ($start, $end) {
@@ -65,6 +69,7 @@ class PhotoboxTransactionController extends Controller
             ->when($studioId, fn ($q) => $q->where('studio_id', $studioId))
             ->when($allowedIds !== null, fn ($q) => $q->whereIn('studio_id', $allowedIds))
             ->tap($applyScope)
+            ->when($groupAttempts, fn ($q) => PhotoboxAttempts::onlyHeads($q))
             ->when($filters['method'], fn ($q, $v) => $q->where('method', $v))
             ->when($filters['status'], fn ($q, $v) => $q->where('status', $v))
             ->when($filters['test'] === 'only', fn ($q) => $q->where('is_test', true))
@@ -94,6 +99,8 @@ class PhotoboxTransactionController extends Controller
                 'edited' => (bool) $t->edited_at,
                 'gallery_url' => $t->gallery_url,
                 'booth_created_at' => $t->booth_created_at?->toIso8601String(),
+                'studio_id' => $t->studio_id,
+                'attempt_at' => ($t->booth_created_at ?? $t->created_at)?->toIso8601String(),
                 'kasir_reference' => $t->meta['kasir_reference'] ?? null,
                 'meta' => ['wa_number' => $t->meta['wa_number'] ?? null, 'wa_name' => $t->meta['wa_name'] ?? null],
             ]);
@@ -111,7 +118,12 @@ class PhotoboxTransactionController extends Controller
         $phones = Transaction::query()->with('customer:id,name,no_telp')
             ->whereIn('invoice', $page->pluck('kasir_reference')->filter()->unique()->all())
             ->get()->keyBy('invoice');
-        $transactions->setCollection($page->map(function ($r) use ($gallery, $phones, $byOrder) {
+        $attempts = $groupAttempts
+            ? PhotoboxAttempts::childrenFor($page->map(fn ($r) => ['id' => $r['id'], 'studio_id' => $r['studio_id'], 'amount' => $r['amount'], 'mode' => $r['mode'], 'is_test' => $r['is_test'], 'at' => $r['attempt_at']]), $applyScope)
+            : [];
+        $transactions->setCollection($page->map(function ($r) use ($gallery, $phones, $byOrder, $attempts) {
+            $r['attempts'] = $attempts[$r['id']] ?? [];
+            unset($r['studio_id'], $r['attempt_at']);
             $tok = GalleryStatus::tokenFromUrl($r['gallery_url']);
             $g = $tok ? ($gallery[$tok] ?? null) : null;
             $cust = $r['kasir_reference'] ? ($phones[$r['kasir_reference']]->customer ?? null) : null;

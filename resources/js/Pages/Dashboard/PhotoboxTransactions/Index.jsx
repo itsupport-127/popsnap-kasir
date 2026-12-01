@@ -337,6 +337,8 @@ export default function Index({ filters, range, transactions, summary, studios, 
     const [moreProduct, setMoreProduct] = useState(false);
     const form = useForm({ name: "" });
     const [editing, setEditing] = useState(null);
+    const [openAttempts, setOpenAttempts] = useState({});
+    const toggleAttempts = (id) => setOpenAttempts((p) => ({ ...p, [id]: !p[id] }));
     const [waFor, setWaFor] = useState(null);
     const editForm = useForm({ template_name: "", method: "qris", amount: 0, status: "paid", paid_at: "" });
     const showActions = canEdit || canDelete;
@@ -620,8 +622,15 @@ export default function Index({ filters, range, transactions, summary, studios, 
                     </Table.Thead>
                     <Table.Tbody>
                         {transactions.data.length ? transactions.data.map((t) => (
-                            <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                                <Table.Td><span className="font-mono text-xs font-semibold">{t.order_no}</span>{t.edited && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">diedit</span>}{t.is_test && <span title="Transaksi uji (mode simulasi / sandbox): tidak dihitung sebagai pendapatan" className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">TEST</span>}</Table.Td>
+                            <React.Fragment key={t.id}>
+                            <tr className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                                <Table.Td><span className="font-mono text-xs font-semibold">{t.order_no}</span>{t.edited && <span className="ml-2 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">diedit</span>}{t.is_test && <span title="Transaksi uji (mode simulasi / sandbox): tidak dihitung sebagai pendapatan" className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">TEST</span>}
+                                    {t.attempts?.length > 0 && (
+                                        <button type="button" onClick={() => toggleAttempts(t.id)} title="QR dibuat beberapa kali untuk pembayaran yang sama (tamu mundur / telat / QR ulang). Klik untuk melihat riwayatnya." className="mt-1 block text-[11px] font-semibold text-sky-600 hover:underline">
+                                            {openAttempts[t.id] ? "▾" : "▸"} {t.attempts.length} percobaan sebelumnya
+                                        </button>
+                                    )}
+                                </Table.Td>
                                 <Table.Td>{dt(t.paid_at || t.booth_created_at)}</Table.Td>
                                 <Table.Td>{t.studio}</Table.Td>
                                 <Table.Td>{t.template_name || "-"}{t.mode === "addprint" ? <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">Add Print</span> : null}{t.category ? <span className="block text-xs text-slate-500">{t.category}</span> : null}</Table.Td>
@@ -675,6 +684,16 @@ export default function Index({ filters, range, transactions, summary, studios, 
                                     </Table.Td>
                                 )}
                             </tr>
+                            {openAttempts[t.id] && t.attempts.map((a) => (
+                                <tr key={`a-${a.id}`} className="bg-slate-50/70 text-xs text-slate-500 dark:bg-slate-800/30">
+                                    <Table.Td><span className="pl-4 font-mono">↳ {a.order_no}</span></Table.Td>
+                                    <Table.Td>{dt(a.at)}</Table.Td>
+                                    <Table.Td colSpan={3}>QR dibuat, tidak jadi dibayar di nomor ini</Table.Td>
+                                    <Table.Td />
+                                    <Table.Td colSpan={showActions ? 5 : 4}><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[a.status] || ""}`}>{STATUS_LABEL[a.status] || a.status}</span></Table.Td>
+                                </tr>
+                            ))}
+                            </React.Fragment>
                         )) : <Table.Empty colSpan={showActions ? 11 : 10} message="Belum ada transaksi pada filter ini." />}
                     </Table.Tbody>
                 </Table>
