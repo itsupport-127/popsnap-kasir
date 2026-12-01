@@ -73,7 +73,7 @@ class CashierShiftController extends Controller
             'photoboxRecap' => $this->cashierShiftService->calculatePhotoboxRecap($cashierShift),
             'canForceClose' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-force-close'),
             'canSendReportEmail' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-close'),
-            'reportRecipients' => $this->cashierShiftService->reportRecipients(),
+            'reportRecipients' => $this->cashierShiftService->reportRecipients($cashierShift),
             'storeLabel' => config('cashier_shift_report.store_label', 'POPSNAP'),
             'justClosed' => $request->boolean('justClosed'),
         ]);

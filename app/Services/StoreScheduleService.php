@@ -27,6 +27,36 @@ class StoreScheduleService
         return $ready ??= Schema::hasTable('photobox_store_schedules');
     }
 
+    /**
+     * Penerima & pengirim email laporan untuk toko ini. Kosong / belum ada kolom = pakai bawaan server.
+     *
+     * @return array{recipients: array<int,string>, from_address: ?string, from_name: ?string}
+     */
+    public function mailSettingsFor(?int $storeId): array
+    {
+        $out = ['recipients' => [], 'from_address' => null, 'from_name' => null];
+        if (! $storeId || ! $this->schemaReady()) {
+            return $out;
+        }
+        static $hasCols = null;
+        $hasCols ??= Schema::hasColumn('photobox_store_schedules', 'report_recipients');
+        if (! $hasCols) {
+            return $out;
+        }
+        $row = PhotoboxStoreSchedule::query()->where('store_id', $storeId)->first(['report_recipients', 'mail_from_address', 'mail_from_name']);
+        if (! $row) {
+            return $out;
+        }
+        $out['recipients'] = array_values(array_unique(array_filter(
+            array_map('trim', preg_split('/[\s,;]+/', (string) $row->report_recipients) ?: []),
+            fn ($e) => $e !== '' && filter_var($e, FILTER_VALIDATE_EMAIL)
+        )));
+        $out['from_address'] = filter_var($row->mail_from_address, FILTER_VALIDATE_EMAIL) ? $row->mail_from_address : null;
+        $out['from_name'] = trim((string) $row->mail_from_name) ?: null;
+
+        return $out;
+    }
+
     /** Sumber isi laporan email untuk shift ini: all | manual | photobox (bawaan all). */
     public function reportSourceFor(CashierShift $shift): string
     {

@@ -8,6 +8,7 @@ use App\Services\CashierShiftService;
 use App\Services\StoreScheduleService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Address;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
@@ -53,7 +54,14 @@ class CashierShiftClosingReportMail extends Mailable
             default => '',
         };
 
+        // Pengirim per toko (opsional). Kosong = MAIL_FROM_ADDRESS / MAIL_FROM_NAME server.
+        $mail = app(StoreScheduleService::class)->mailSettingsFor($this->cashierShift->photobox_store_id);
+        $from = $mail['from_address']
+            ? new Address($mail['from_address'], $mail['from_name'] ?? config('mail.from.name'))
+            : null;
+
         return new Envelope(
+            from: $from,
             subject: mb_strtoupper("Tutup Kasir {$storeLabel} {$this->dateLabel}").$suffix,
         );
     }

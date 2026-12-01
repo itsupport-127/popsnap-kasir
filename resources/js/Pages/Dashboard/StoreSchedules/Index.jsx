@@ -24,7 +24,7 @@ function Toggle({ checked, onChange, label, hint }) {
     );
 }
 
-function StoreCard({ store, cashiers, dayNames, errors }) {
+function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defaultFrom, mailReady }) {
     const [f, setF] = useState(() => ({ ...store, days: store.days.map((d) => ({ ...d })) }));
     const [busy, setBusy] = useState(false);
     const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
@@ -39,6 +39,7 @@ function StoreCard({ store, cashiers, dayNames, errors }) {
             auto_open_enabled: f.auto_open_enabled, auto_close_enabled: f.auto_close_enabled,
             open_cashier_id: f.open_cashier_id || null, opening_cash: Number(f.opening_cash) || 0,
             days: f.days, report_source: f.report_source, auto_email_enabled: f.auto_email_enabled,
+            report_recipients: f.report_recipients || null, mail_from_address: f.mail_from_address || null, mail_from_name: f.mail_from_name || null,
         }, { preserveScroll: true, onFinish: () => setBusy(false), onSuccess: () => toast.success("Tersimpan"), onError: () => toast.error("Periksa isian") });
     };
 
@@ -93,7 +94,7 @@ function StoreCard({ store, cashiers, dayNames, errors }) {
                     </div>
                     <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                         <Toggle checked={f.auto_close_enabled} onChange={(v) => set("auto_close_enabled", v)} label="Tutup shift otomatis" hint="Pada jam tutup, shift toko ini yang masih terbuka ditutup. Kas fisik dikosongkan; diisi kasir lewat Koreksi kas fisik." />
-                        <Toggle checked={f.auto_email_enabled} onChange={(v) => set("auto_email_enabled", v)} label="Kirim laporan email otomatis" hint="Dikirim setelah shift ditutup oleh jadwal. Penerima diatur di server." />
+                        <Toggle checked={f.auto_email_enabled} onChange={(v) => set("auto_email_enabled", v)} label="Kirim laporan email otomatis" hint="Dikirim setelah shift ditutup oleh jadwal. Penerima & pengirim diatur di kotak di bawah." />
                     </div>
                     <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                         <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Isi laporan email</p>
@@ -107,13 +108,33 @@ function StoreCard({ store, cashiers, dayNames, errors }) {
                         </div>
                         <p className="mt-1 text-[11px] text-slate-500">Berlaku untuk email laporan tutup kasir toko ini, baik otomatis maupun yang dikirim manual dari halaman shift.</p>
                     </div>
+                    {mailReady && (
+                        <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">Penerima & pengirim email</p>
+                            <label className="text-xs text-slate-500">Dikirim ke (pisahkan dengan koma)
+                                <textarea rows={2} value={f.report_recipients} onChange={(e) => set("report_recipients", e.target.value)} placeholder={defaultRecipients.join(", ") || "email1@contoh.com, email2@contoh.com"} className={`${field} mt-1`} />
+                            </label>
+                            {err.report_recipients && <p className="mt-1 text-xs text-red-600">{err.report_recipients}</p>}
+                            <p className="mt-1 text-[11px] text-slate-500">Kosong = pakai penerima bawaan server{defaultRecipients.length ? ` (${defaultRecipients.join(", ")})` : ""}.</p>
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <label className="text-xs text-slate-500">Email pengirim
+                                    <input type="email" value={f.mail_from_address} onChange={(e) => set("mail_from_address", e.target.value)} placeholder={defaultFrom?.address || ""} className={`${field} mt-1`} />
+                                </label>
+                                <label className="text-xs text-slate-500">Nama pengirim
+                                    <input type="text" maxLength={80} value={f.mail_from_name} onChange={(e) => set("mail_from_name", e.target.value)} placeholder={defaultFrom?.name || ""} className={`${field} mt-1`} />
+                                </label>
+                            </div>
+                            {(err.mail_from_address || err.mail_from_name) && <p className="mt-1 text-xs text-red-600">{err.mail_from_address || err.mail_from_name}</p>}
+                            <p className="mt-1 text-[11px] text-amber-700">Alamat pengirim harus alamat yang boleh dipakai akun SMTP server (mis. sama dengan akun Gmail yang dipakai kirim). Kalau beda, Gmail biasanya menggantinya ke akun SMTP atau menolak. Kosong = pakai pengirim bawaan server.</p>
+                        </div>
+                    )}
                 </div>
             </div>
         </section>
     );
 }
 
-export default function Index({ stores, cashiers, recipients, timezone, now, dayNames, errors }) {
+export default function Index({ stores, cashiers, recipients, defaultFrom, mailReady, timezone, now, dayNames, errors }) {
     return (
         <>
             <Head title="Jadwal & laporan toko" />
@@ -124,11 +145,11 @@ export default function Index({ stores, cashiers, recipients, timezone, now, day
                 </div>
                 <Link href={route("photobox-transactions.index")} className="rounded-xl border border-slate-300 px-3 py-2 text-sm dark:border-slate-700">← Kembali</Link>
             </div>
-            {recipients.length === 0 && <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">Belum ada penerima email laporan di server (CASHIER_SHIFT_REPORT_RECIPIENTS), jadi email otomatis tidak akan terkirim.</p>}
-            {recipients.length > 0 && <p className="mb-3 text-xs text-slate-500">Email laporan dikirim ke: {recipients.join(", ")}</p>}
+            {recipients.length === 0 && <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">Belum ada penerima bawaan di server (CASHIER_SHIFT_REPORT_RECIPIENTS). Toko yang penerimanya kosong tidak akan terkirim emailnya.</p>}
+            {recipients.length > 0 && <p className="mb-3 text-xs text-slate-500">Penerima bawaan (dipakai toko yang kolom penerimanya kosong): {recipients.join(", ")}</p>}
             {stores.length === 0 && <div className={card}>Belum ada toko. Buat toko dulu di Transaksi Photobox → Toko &amp; studio.</div>}
             <div className="space-y-4">
-                {stores.map((s) => <StoreCard key={s.id} store={s} cashiers={cashiers} dayNames={dayNames} errors={errors} />)}
+                {stores.map((s) => <StoreCard key={s.id} store={s} cashiers={cashiers} dayNames={dayNames} errors={errors} defaultRecipients={recipients} defaultFrom={defaultFrom} mailReady={mailReady} />)}
             </div>
         </>
     );

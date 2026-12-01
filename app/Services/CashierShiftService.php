@@ -922,9 +922,12 @@ class CashierShiftService
         return false;
     }
 
-    public function reportRecipients(): array
+    /** Penerima laporan: daftar milik toko shift ini kalau diisi (Jadwal & laporan toko), kalau kosong pakai bawaan server. */
+    public function reportRecipients(?CashierShift $shift = null): array
     {
-        return config('cashier_shift_report.recipients', []);
+        $own = app(StoreScheduleService::class)->mailSettingsFor($shift?->photobox_store_id)['recipients'];
+
+        return $own !== [] ? $own : config('cashier_shift_report.recipients', []);
     }
 
     public function sendClosingReportEmail(CashierShift $shift, ?User $actor): CashierShift
@@ -935,7 +938,7 @@ class CashierShiftService
             ]);
         }
 
-        $recipients = $this->reportRecipients();
+        $recipients = $this->reportRecipients($shift);
 
         if (empty($recipients)) {
             throw ValidationException::withMessages([

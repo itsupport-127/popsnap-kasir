@@ -60,7 +60,7 @@ class CloseForgottenCashierShifts extends Command
 
     private function remind(CashierShiftService $service, CashierShift $shift, int $hours): bool
     {
-        $to = collect([$shift->user?->email, ...$service->reportRecipients()])
+        $to = collect([$shift->user?->email, ...$service->reportRecipients($shift)])
             ->filter(fn ($e) => $e && filter_var($e, FILTER_VALIDATE_EMAIL))
             ->unique()->values()->all();
         if ($to === []) {

@@ -20,7 +20,7 @@ class PhotoboxStoreSchedule extends Model
 
     protected $fillable = [
         'store_id', 'auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash',
-        'days', 'report_source', 'auto_email_enabled',
+        'days', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name',
     ];
 
     protected $casts = [

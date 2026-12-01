@@ -306,6 +306,68 @@ class StoreScheduleTest extends TestCase
         $this->assertSame(100000, (int) PhotoboxStoreSchedule::where('store_id', $other->id)->value('opening_cash'));
     }
 
+    public function test_recipients_and_sender_are_per_store_with_server_default_fallback(): void
+    {
+        Mail::fake();
+        config(['cashier_shift_report.recipients' => ['default@contoh.com'], 'mail.from.address' => 'server@contoh.com', 'mail.from.name' => 'Server']);
+        $store = $this->store();
+        $sch = $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '10:00');
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()]);
+        $svc = app(CashierShiftService::class);
+
+        // kosong = bawaan server
+        $this->assertSame(['default@contoh.com'], $svc->reportRecipients($shift->fresh()));
+        $this->assertNull((new CashierShiftClosingReportMail($shift->fresh()))->envelope()->from);
+
+        // diisi = milik toko (email rusak dibuang), pengirim ikut
+        $sch->update(['report_recipients' => 'a@contoh.com, b@contoh.com; salah', 'mail_from_address' => 'ccm@contoh.com', 'mail_from_name' => 'Laporan CCM']);
+        $this->assertSame(['a@contoh.com', 'b@contoh.com'], $svc->reportRecipients($shift->fresh()));
+        $from = (new CashierShiftClosingReportMail($shift->fresh()))->envelope()->from;
+        $this->assertSame('ccm@contoh.com', $from->address);
+        $this->assertSame('Laporan CCM', $from->name);
+
+        $svc->sendClosingReportEmail($shift->fresh(), null);
+        Mail::assertSent(CashierShiftClosingReportMail::class, fn ($m) => $m->hasTo('a@contoh.com') && $m->hasTo('b@contoh.com') && ! $m->hasTo('default@contoh.com'));
+        $this->assertSame('a@contoh.com, b@contoh.com', $shift->fresh()->report_email_sent_to);
+
+        // toko lain tidak terpengaruh
+        $other = $this->store('LAIN');
+        $this->schedule($other);
+        $s2 = $this->openShiftAt($this->user(), $other, '10:00');
+        $this->assertSame(['default@contoh.com'], $svc->reportRecipients($s2->fresh()));
+    }
+
+    public function test_admin_saves_recipients_and_sender_and_bad_email_is_rejected(): void
+    {
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'photobox-manage', 'guard_name' => 'web']);
+        $store = $this->store();
+        $admin = $this->user();
+        $admin->assignRole('admin');
+        $admin->givePermissionTo('photobox-manage');
+        $payload = fn (array $o = []) => array_merge([
+            'auto_open_enabled' => false, 'auto_close_enabled' => false, 'open_cashier_id' => null, 'opening_cash' => 0,
+            'days' => PhotoboxStoreSchedule::defaultDays(), 'report_source' => 'all', 'auto_email_enabled' => false,
+        ], $o);
+
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload([
+            'report_recipients' => "x@contoh.com\ny@contoh.com, x@contoh.com", 'mail_from_address' => 'dari@contoh.com', 'mail_from_name' => 'CCM',
+        ]))->assertSessionHasNoErrors();
+        $row = PhotoboxStoreSchedule::where('store_id', $store->id)->first();
+        $this->assertSame('x@contoh.com, y@contoh.com', $row->report_recipients);
+        $this->assertSame('dari@contoh.com', $row->mail_from_address);
+
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['report_recipients' => 'bukan-email']))->assertSessionHasErrors('report_recipients');
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['mail_from_address' => 'salah']))->assertSessionHasErrors('mail_from_address');
+
+        // dikosongkan = kembali ke bawaan
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $payload(['report_recipients' => '', 'mail_from_address' => '', 'mail_from_name' => '']))->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertNull($row->report_recipients);
+        $this->assertNull($row->mail_from_address);
+    }
+
     public function test_command_runs_and_dry_run_changes_nothing(): void
     {
         $store = $this->store();
