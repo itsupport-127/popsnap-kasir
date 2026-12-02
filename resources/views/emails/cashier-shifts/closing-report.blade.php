@@ -5,7 +5,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Tutup Kasir {{ $storeLabel }} {{ $dateLabel }}</title>
+    <title>Tutup Kasir {{ $titleLabel }} {{ $dateLabel }}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:Arial, Helvetica, sans-serif;color:#1e293b;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:24px 0;">
@@ -15,7 +15,7 @@
                     <tr>
                         <td style="background-color:#0f172a;padding:20px 28px;">
                             <p style="margin:0;color:#94a3b8;font-size:12px;letter-spacing:.08em;text-transform:uppercase;">Laporan Tutup Kasir</p>
-                            <h1 style="margin:4px 0 0;color:#ffffff;font-size:18px;">TUTUP KASIR {{ mb_strtoupper($storeLabel) }} {{ mb_strtoupper($dateLabel) }}</h1>
+                            <h1 style="margin:4px 0 0;color:#ffffff;font-size:18px;">TUTUP KASIR {{ mb_strtoupper($titleLabel) }} {{ mb_strtoupper($dateLabel) }}</h1>
                         </td>
                     </tr>
                     <tr>

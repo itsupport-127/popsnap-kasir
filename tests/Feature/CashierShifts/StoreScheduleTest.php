@@ -234,7 +234,7 @@ class StoreScheduleTest extends TestCase
         $this->assertSame('all', $all->summary['source']);
         $this->assertStringContainsString('QRIS Photobox', $all->render());
         $this->assertStringContainsString('Cash', $all->render());
-        $this->assertStringNotContainsString('(KASIR)', $all->envelope()->subject);
+        $this->assertStringEndsWith('(KASIR + PHOTOBOX)', $all->envelope()->subject);
 
         $sch->update(['report_source' => 'manual']);
         $m = new CashierShiftClosingReportMail($shift->fresh());
@@ -366,6 +366,48 @@ class StoreScheduleTest extends TestCase
         $row->refresh();
         $this->assertNull($row->report_recipients);
         $this->assertNull($row->mail_from_address);
+    }
+
+    public function test_email_title_carries_store_name_and_account_name(): void
+    {
+        $ccm = $this->store('Toko CCM');
+        $this->schedule($ccm);
+        $u = User::factory()->create(['name' => 'ccm']);
+        $shift = $this->openShiftAt($u, $ccm, '10:00');
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()]);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $this->assertSame('TOKO CCM - CCM', mb_strtoupper($m->titleLabel));
+        $this->assertStringContainsString('TUTUP KASIR TOKO CCM - CCM', $m->envelope()->subject);
+        $this->assertStringContainsString('TUTUP KASIR TOKO CCM - CCM', $m->render());
+
+        $pop = $this->store('Toko Popsnap');
+        $this->schedule($pop);
+        $s2 = $this->openShiftAt(User::factory()->create(['name' => 'Kasir Pagi']), $pop, '10:00');
+        $s2->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now()]);
+        $this->assertStringContainsString('TOKO POPSNAP - KASIR PAGI', (new CashierShiftClosingReportMail($s2->fresh()))->envelope()->subject);
+
+        $s3 = CashierShift::create(['user_id' => $u->id, 'opened_by' => $u->id, 'opened_at' => now(), 'status' => CashierShift::STATUS_CLOSED, 'closed_at' => now(), 'opening_cash' => 0, 'expected_cash' => 0]);
+        $this->assertStringContainsString('POPSNAP - CCM', (new CashierShiftClosingReportMail($s3->fresh()))->envelope()->subject);
+    }
+
+    public function test_shift_page_preview_matches_the_email_for_each_source(): void
+    {
+        $store = $this->store('Toko CCM');
+        $sch = $this->schedule($store);
+        $u = User::factory()->create(['name' => 'ccm']);
+        $u->assignRole(Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']));
+        $u->givePermissionTo(Permission::firstOrCreate(['name' => 'cashier-shifts-access', 'guard_name' => 'web']));
+        $shift = $this->openShiftAt($u, $store, '10:00');
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now(), 'cash_sales_total' => 50000, 'non_cash_sales_total' => 20000]);
+
+        foreach (['all' => [true, true, '(KASIR + PHOTOBOX)', 70000], 'manual' => [true, false, '(KASIR)', 70000], 'photobox' => [false, true, '(PHOTOBOX)', 0]] as $src => [$st, $pb, $suffix, $total]) {
+            $sch->update(['report_source' => $src]);
+            $this->actingAs($u)->get(route('cashier-shifts.show', $shift))
+                ->assertOk()
+                ->assertInertia(fn ($p) => $p->where('reportPreview.source', $src)->where('reportPreview.show_store', $st)->where('reportPreview.show_photobox', $pb)
+                    ->where('reportPreview.total', $total)
+                    ->where('reportPreview.subject', fn ($sub) => str_contains($sub, 'TOKO CCM - CCM') && str_ends_with($sub, $suffix)));
+        }
     }
 
     public function test_command_runs_and_dry_run_changes_nothing(): void

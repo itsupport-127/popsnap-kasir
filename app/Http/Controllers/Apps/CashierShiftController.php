@@ -75,6 +75,7 @@ class CashierShiftController extends Controller
             'canSendReportEmail' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-close'),
             'reportRecipients' => $this->cashierShiftService->reportRecipients($cashierShift),
             'storeLabel' => config('cashier_shift_report.store_label', 'POPSNAP'),
+            'reportPreview' => $this->reportPreview($cashierShift),
             'justClosed' => $request->boolean('justClosed'),
         ]);
     }
@@ -306,6 +307,32 @@ class CashierShiftController extends Controller
             'sales_returns_count' => (int) ($shift->sales_returns_count ?? 0),
             'photobox_studio_ids' => $shift->studioIds(),
             'photobox_store_id' => $shift->photobox_store_id ? (int) $shift->photobox_store_id : null,
+        ];
+    }
+
+    /** Judul, sumber isi, dan angka yang sama persis dengan email laporan (supaya Preview di layar = isi email yang terkirim). */
+    private function reportPreview(CashierShift $shift): ?array
+    {
+        if ($shift->isOpen()) {
+            return null;
+        }
+        $mail = new \App\Mail\CashierShiftClosingReportMail($shift);
+        $m = $mail->summary;
+
+        return [
+            'subject' => $mail->envelope()->subject,
+            'title_label' => $mail->titleLabel,
+            'source' => $m['source'],
+            'show_store' => (bool) $m['show_store'],
+            'show_photobox' => (bool) $m['show_photobox'],
+            'cash' => (int) $m['cash'],
+            'qris' => (int) $m['qris'],
+            'photobox' => (int) $m['photobox'],
+            'photobox_count' => (int) $m['photobox_count'],
+            'store_total' => (int) $m['store_total'],
+            'total' => (int) $m['total'],
+            'expense' => (int) $m['expense'],
+            'note' => $m['note'],
         ];
     }
 }

@@ -206,8 +206,17 @@ function PhotoboxRecapTable({ recap }) {
     );
 }
 
-function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subject, dateLabel, storeLabel, cashierName, closedAt, shiftId }) {
+function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subject, dateLabel, storeLabel, cashierName, closedAt, shiftId, preview }) {
     if (!open) return null;
+    // Sama dengan email yang terkirim: isi mengikuti pilihan "Isi laporan email" toko (kasir manual / photobox / keduanya).
+    const showStore = preview ? preview.show_store : true;
+    const showPhotobox = preview ? preview.show_photobox : true;
+    if (preview) {
+        summary = { ...summary, cash: preview.cash, qris: preview.qris, photobox: preview.photobox, photoboxCount: preview.photobox_count, storeTotal: preview.store_total, total: preview.total, expense: preview.expense };
+        note = preview.note;
+        subject = preview.subject;
+        storeLabel = preview.title_label;
+    }
 
     const row = (label, value, muted = false) => (
         <div className="flex items-center justify-between border-b border-slate-100 py-2 last:border-0 dark:border-slate-800">
@@ -243,30 +252,36 @@ function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subj
                             </h4>
                         </div>
                         <div className="px-5 py-4">
-                            {row("Cash", formatCurrency(summary.cash))}
-                            {row("QRIS Toko (kasir)", formatCurrency(summary.qris))}
-                            {row(`QRIS Photobox (app, ${summary.photoboxCount} transaksi)`, formatCurrency(summary.photobox))}
+                            {showStore && row("Cash", formatCurrency(summary.cash))}
+                            {showStore && row("QRIS Toko (kasir)", formatCurrency(summary.qris))}
+                            {showPhotobox && row(`QRIS Photobox (app, ${summary.photoboxCount} transaksi)`, formatCurrency(summary.photobox))}
                             {row("Total Penjualan", formatCurrency(summary.total))}
-                            <p className="flex justify-between pl-3 text-xs text-slate-400"><span>↳ dari Kasir (manual): Cash + QRIS Toko</span><span>{formatCurrency((summary.cash || 0) + (summary.qris || 0))}</span></p>
-                            <p className="mb-2 flex justify-between pl-3 text-xs text-slate-400"><span>↳ dari App Photobox (booth)</span><span>{formatCurrency(summary.photobox || 0)}</span></p>
-                            {row("Pengeluaran", formatCurrency(summary.expense), true)}
+                            {showStore && showPhotobox && <p className="flex justify-between pl-3 text-xs text-slate-400"><span>↳ dari Kasir (manual): Cash + QRIS Toko</span><span>{formatCurrency((summary.cash || 0) + (summary.qris || 0))}</span></p>}
+                            {showStore && showPhotobox && <p className="mb-2 flex justify-between pl-3 text-xs text-slate-400"><span>↳ dari App Photobox (booth)</span><span>{formatCurrency(summary.photobox || 0)}</span></p>}
+                            {showStore && row("Pengeluaran", formatCurrency(summary.expense), true)}
 
-                            <div className="mt-4">
-                                <p className="mb-2 text-[11px] uppercase tracking-wide text-slate-400">Item Terjual · KASIR (manual)</p>
-                                <ItemRecapTable recap={recap} salesTotal={summary.storeTotal} />
-                            </div>
+                            {showStore && (
+                                <div className="mt-4">
+                                    <p className="mb-2 text-[11px] uppercase tracking-wide text-slate-400">Item Terjual · KASIR (manual)</p>
+                                    <ItemRecapTable recap={recap} salesTotal={summary.storeTotal} />
+                                </div>
+                            )}
 
-                            <div className="mt-4">
-                                <p className="mb-2 text-[11px] uppercase tracking-wide text-slate-400">Photobox · dari APP booth</p>
-                                <PhotoboxRecapTable recap={photoboxRecap} />
-                            </div>
+                            {showPhotobox && (
+                                <div className="mt-4">
+                                    <p className="mb-2 text-[11px] uppercase tracking-wide text-slate-400">Photobox · dari APP booth</p>
+                                    <PhotoboxRecapTable recap={photoboxRecap} />
+                                </div>
+                            )}
 
-                            <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-                                <p className="text-[11px] uppercase tracking-wide text-slate-400">Note</p>
-                                <p className="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
-                                    {note || "-"}
-                                </p>
-                            </div>
+                            {showStore && (
+                                <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
+                                    <p className="text-[11px] uppercase tracking-wide text-slate-400">Note</p>
+                                    <p className="mt-1 whitespace-pre-line text-sm text-slate-700 dark:text-slate-300">
+                                        {note || "-"}
+                                    </p>
+                                </div>
+                            )}
 
                             <div className="mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-400 dark:border-slate-800">
                                 <div className="flex justify-between">
@@ -303,6 +318,7 @@ export default function Show({
     canSendReportEmail = false,
     reportRecipients = [],
     storeLabel = "POPSNAP",
+    reportPreview = null,
     justClosed = false,
 }) {
     const { auth, errors } = usePage().props;
@@ -455,6 +471,7 @@ export default function Show({
                 subject={previewSubject}
                 dateLabel={previewDate}
                 storeLabel={storeLabel}
+                preview={reportPreview}
                 cashierName={cashierShift.user?.name || "-"}
                 closedAt={cashierShift.closed_at}
                 shiftId={cashierShift.id}
@@ -776,6 +793,12 @@ export default function Show({
                                 <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
                                     Penerima: {reportRecipients.join(", ")}
                                 </p>
+                                {reportPreview && (
+                                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                                        Judul: <span className="font-medium text-slate-600 dark:text-slate-300">{reportPreview.subject}</span>
+                                        {" · "}Isi laporan: <span className="font-medium text-slate-600 dark:text-slate-300">{{ all: "Kasir manual + Photobox", manual: "Kasir manual saja", photobox: "Photobox saja" }[reportPreview.source] || reportPreview.source}</span>
+                                    </p>
+                                )}
                                 <div className="mt-4 flex flex-wrap gap-3">
                                     <button
                                         type="button"

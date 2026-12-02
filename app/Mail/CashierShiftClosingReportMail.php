@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\CashierShift;
+use App\Models\PhotoboxStore;
 use App\Models\PhotoboxStoreSchedule;
 use App\Services\CashierShiftService;
 use App\Services\StoreScheduleService;
@@ -31,6 +32,9 @@ class CashierShiftClosingReportMail extends Mailable
 
     public string $dateLabel;
 
+    /** Nama toko + nama akun kasir untuk judul, supaya email beberapa toko / akun mudah dibedakan. */
+    public string $titleLabel;
+
     public function __construct(public CashierShift $cashierShift)
     {
         $referenceDate = $this->cashierShift->closed_at ?? now();
@@ -42,16 +46,15 @@ class CashierShiftClosingReportMail extends Mailable
         );
 
         $this->summary = $this->buildSummary();
+        $this->titleLabel = $this->buildTitleLabel();
     }
 
     public function envelope(): Envelope
     {
-        $storeLabel = config('cashier_shift_report.store_label', 'POPSNAP');
-
         $suffix = match ($this->summary['source'] ?? 'all') {
             PhotoboxStoreSchedule::SOURCE_MANUAL => ' (KASIR)',
             PhotoboxStoreSchedule::SOURCE_PHOTOBOX => ' (PHOTOBOX)',
-            default => '',
+            default => ' (KASIR + PHOTOBOX)',
         };
 
         // Pengirim per toko (opsional). Kosong = MAIL_FROM_ADDRESS / MAIL_FROM_NAME server.
@@ -62,7 +65,7 @@ class CashierShiftClosingReportMail extends Mailable
 
         return new Envelope(
             from: $from,
-            subject: mb_strtoupper("Tutup Kasir {$storeLabel} {$this->dateLabel}").$suffix,
+            subject: mb_strtoupper("Tutup Kasir {$this->titleLabel} {$this->dateLabel}").$suffix,
         );
     }
 
@@ -74,9 +77,21 @@ class CashierShiftClosingReportMail extends Mailable
                 'shift' => $this->cashierShift,
                 'summary' => $this->summary,
                 'dateLabel' => $this->dateLabel,
+                'titleLabel' => $this->titleLabel,
                 'storeLabel' => config('cashier_shift_report.store_label', 'POPSNAP'),
             ],
         );
+    }
+
+    /** "<Nama toko> - <Nama akun>"; kalau shift belum terikat toko, pakai label bawaan (POPSNAP). Nama yang sama tidak diulang. */
+    private function buildTitleLabel(): string
+    {
+        $shift = $this->cashierShift;
+        $store = $shift->photobox_store_id ? trim((string) PhotoboxStore::query()->whereKey($shift->photobox_store_id)->value('name')) : '';
+        $store = $store !== '' ? $store : (string) config('cashier_shift_report.store_label', 'POPSNAP');
+        $who = trim((string) $shift->user?->name);
+
+        return ($who !== '' && strcasecmp($who, $store) !== 0) ? "{$store} - {$who}" : $store;
     }
 
     private function buildSummary(): array
