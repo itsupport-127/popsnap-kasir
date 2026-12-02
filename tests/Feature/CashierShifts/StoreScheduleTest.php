@@ -390,6 +390,21 @@ class StoreScheduleTest extends TestCase
         $this->assertStringContainsString('POPSNAP - CCM', (new CashierShiftClosingReportMail($s3->fresh()))->envelope()->subject);
     }
 
+    public function test_email_title_date_is_the_opening_day_even_if_closed_later(): void
+    {
+        $store = $this->store('Toko CCM');
+        $this->schedule($store);
+        $shift = $this->openShiftAt($this->user(), $store, '09:00');
+        $shift->update(['status' => CashierShift::STATUS_FORCE_CLOSED, 'closed_at' => $shift->opened_at->copy()->addDay()->setTime(9, 38)]);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $open = $shift->opened_at;
+        $this->assertStringContainsString("{$open->day} ", $m->dateLabel);
+        $this->assertSame($open->year, (int) substr($m->dateLabel, -4));
+        $this->assertSame($open->day, (int) explode(' ', $m->dateLabel)[0]);
+        $this->assertStringContainsString(mb_strtoupper($m->dateLabel), $m->envelope()->subject);
+        $this->assertNotSame($open->day, $shift->fresh()->closed_at->day, 'tes ini baru berarti kalau hari tutup beda dengan hari buka');
+    }
+
     public function test_shift_page_preview_matches_the_email_for_each_source(): void
     {
         $store = $this->store('Toko CCM');

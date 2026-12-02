@@ -37,7 +37,8 @@ class CashierShiftClosingReportMail extends Mailable
 
     public function __construct(public CashierShift $cashierShift)
     {
-        $referenceDate = $this->cashierShift->closed_at ?? now();
+        // Tanggal judul = tanggal shift DIBUKA (hari kerja), bukan tanggal tutup: shift yang ditutup lewat tengah malam / besok paginya tetap berjudul hari kerjanya.
+        $referenceDate = $this->cashierShift->opened_at ?? $this->cashierShift->closed_at ?? now();
         $this->dateLabel = sprintf(
             '%d %s %d',
             $referenceDate->day,

@@ -378,9 +378,9 @@ export default function Show({
     }, [cashierShift.cash_sales_total, cashierShift.non_cash_sales_total, cashierShift.photobox_sales_total, cashierShift.photobox_transactions_count, cashierShift.expense_total]);
 
     const previewDate = useMemo(() => {
-        const d = cashierShift.closed_at ? new Date(cashierShift.closed_at) : new Date();
+        const d = cashierShift.opened_at ? new Date(cashierShift.opened_at) : new Date();
         return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
-    }, [cashierShift.closed_at]);
+    }, [cashierShift.opened_at]);
 
     const previewSubject = `Tutup Kasir ${storeLabel} ${previewDate}`.toUpperCase();
 
