@@ -30,6 +30,24 @@ class PhotoboxSyncController extends Controller
         return PhotoboxStudio::findByToken($request->bearerToken());
     }
 
+    /**
+     * Sinyal dari POPSNAP Galeri: "isi galeri berubah" (sesi baru, file selesai diunggah, izin foto). Tidak membawa data;
+     * kasir hanya menyiarkan sinyal realtime supaya halaman Transaksi Photobox memuat ulang statusnya sendiri.
+     * Dilindungi kunci bersama (POPSNAP_GALLERY_KEY di kasir = KASIR_API_KEY di galeri); tanpa kunci endpoint ini mati.
+     */
+    public function galleryChanged(Request $request): JsonResponse
+    {
+        $key = (string) config('services.popsnap_gallery.key');
+        $given = (string) $request->bearerToken();
+        if ($key === '' || $given === '' || ! hash_equals($key, $given)) {
+            return response()->json(['ok' => false, 'error' => 'Kunci galeri salah atau belum diatur.'], 401);
+        }
+        GalleryStatus::bump(); // status galeri yang di-cache 10 detik dianggap basi: muat ulang yang segar
+        \App\Events\PhotoboxUpdated::fire('gallery', null, 1);
+
+        return response()->json(['ok' => true]);
+    }
+
     public function ping(Request $request): JsonResponse
     {
         $studio = $this->studio($request);

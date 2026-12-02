@@ -25,6 +25,7 @@ Route::prefix('webhooks')->group(function () {
 // Sinkron riwayat transaksi dari app Photobox (auth: Bearer token per studio)
 Route::prefix('photobox')->middleware('throttle:120,1')->group(function () {
     Route::get('/ping', [PhotoboxSyncController::class, 'ping'])->name('photobox.ping');
+    Route::post('/gallery-changed', [PhotoboxSyncController::class, 'galleryChanged'])->name('photobox.gallery-changed');
     Route::post('/transactions', [PhotoboxSyncController::class, 'store'])->name('photobox.transactions.store');
     Route::post('/discount/quote', [PhotoboxSyncController::class, 'discountQuote'])->name('photobox.discount.quote');
     Route::get('/changes', [PhotoboxSyncController::class, 'changes'])->name('photobox.changes');

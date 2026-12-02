@@ -19,6 +19,17 @@ class GalleryStatus
         return $u !== '' ? $u : null;
     }
 
+    /** Penanda versi cache status: dinaikkan saat galeri memberi sinyal "ada perubahan" supaya data segar langsung diambil. */
+    public static function version(): int
+    {
+        return (int) Cache::get('gallery-status-ver', 0);
+    }
+
+    public static function bump(): void
+    {
+        Cache::forever('gallery-status-ver', self::version() + 1);
+    }
+
     /** Ambil kode link dari URL galeri (…/s/<kode>), hanya kalau host-nya sama dengan galeri yang dikonfigurasi. */
     public static function tokenFromUrl(?string $url): ?string
     {
@@ -47,7 +58,7 @@ class GalleryStatus
         if (! $base || ! $tokens) {
             return [];
         }
-        $key = 'gallery-status:'.md5(implode(',', $tokens));
+        $key = 'gallery-status:'.self::version().':'.md5(implode(',', $tokens));
 
         return Cache::remember($key, 10, function () use ($base, $tokens) {
             try {
@@ -116,7 +127,7 @@ class GalleryStatus
             return [];
         }
 
-        return Cache::remember('gallery-orders:'.md5(implode(',', $orders)), 10, function () use ($base, $orders) {
+        return Cache::remember('gallery-orders:'.self::version().':'.md5(implode(',', $orders)), 10, function () use ($base, $orders) {
             try {
                 $r = Http::timeout(4)->acceptJson()->post($base.'/api/v1/status', ['tokens' => [], 'orders' => $orders]);
 
