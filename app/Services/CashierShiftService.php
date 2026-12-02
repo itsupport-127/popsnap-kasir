@@ -480,10 +480,49 @@ class CashierShiftService
         return $out;
     }
 
-    public function calculatePhotoboxRecap(CashierShift $shift): array
+    /**
+     * Jumlah sesi voucher/gratis (lunas, Rp 0) dan transaksi uji (TEST) per studio, untuk kolom tambahan di rekap photobox.
+     *
+     * @return array<string, array{store: ?string, voucher: int, test: int}>
+     */
+    private function photoboxExtraByStudio(CashierShift $shift, bool $voucher, bool $test): array
+    {
+        $storeReady = $this->storeSchemaReady();
+        $out = [];
+        $run = function (string $kind, $query) use (&$out, $storeReady) {
+            $rows = $query
+                ->leftJoin('photobox_studios', 'photobox_studios.id', '=', 'photobox_transactions.studio_id')
+                ->when($storeReady, fn ($q) => $q->leftJoin('photobox_stores', 'photobox_stores.id', '=', 'photobox_studios.store_id'))
+                ->select(
+                    DB::raw("COALESCE(photobox_studios.name, 'Tanpa studio') as name"),
+                    DB::raw($storeReady ? 'photobox_stores.name as store_name' : 'NULL as store_name'),
+                    DB::raw('COUNT(*) as qty')
+                )
+                ->groupBy(array_filter(['photobox_studios.name', $storeReady ? 'photobox_stores.name' : null]))
+                ->get();
+            foreach ($rows as $r) {
+                $out[$r->name] ??= ['store' => $r->store_name, 'voucher' => 0, 'test' => 0];
+                $out[$r->name][$kind] = (int) $r->qty;
+            }
+        };
+        if ($voucher) {
+            $run('voucher', $this->ownedPhotoboxQuery($shift)->where('photobox_transactions.amount', '<=', 0));
+        }
+        if ($test) {
+            $run('test', $this->ownedPhotoboxQuery($shift, false));
+        }
+
+        return $out;
+    }
+
+    /**
+     * Rekap photobox per studio. Kolom Voucher (lunas Rp 0) dan Test (uji / sandbox) hanya diisi bila diminta
+     * ($voucher / $test) dan TIDAK ikut sesi, nominal, maupun total penjualan.
+     */
+    public function calculatePhotoboxRecap(CashierShift $shift, bool $voucher = false, bool $test = false): array
     {
         if (! Schema::hasTable('photobox_transactions') || ! $shift->opened_at) {
-            return ['sessions' => 0, 'transactions' => 0, 'revenue' => 0, 'items' => []];
+            return ['sessions' => 0, 'transactions' => 0, 'revenue' => 0, 'items' => [], 'extras' => ['voucher' => $voucher, 'test' => $test], 'voucher_total' => 0, 'test_total' => 0];
         }
 
         // Dikelompokkan per STUDIO (bukan per paket), apa pun sumber transaksinya (app photobox atau diedit manual di kasir).
@@ -516,6 +555,11 @@ class CashierShiftService
                 $studios[$r->name]['revenue'] = (int) $r->revenue;
             }
         }
+        foreach ($this->photoboxExtraByStudio($shift, $voucher, $test) as $name => $x) {
+            $studios[$name] ??= ['name' => $name, 'store' => $x['store'], 'qty' => 0, 'revenue' => 0, 'sub' => false, 'addprint' => null];
+            $studios[$name]['voucher'] = $x['voucher'];
+            $studios[$name]['test'] = $x['test'];
+        }
         // Dikelompokkan per TOKO (studio tanpa toko di akhir), di dalam toko menurut jumlah sesi terbanyak.
         usort($studios, function ($a, $b) {
             $sa = $a['store'] ?? null;
@@ -537,9 +581,14 @@ class CashierShiftService
         $items = collect();
         $stores = [];
         foreach ($studios as $st) {
-            $items->push(['name' => $st['name'], 'store' => $st['store'], 'qty' => $st['qty'], 'revenue' => $st['revenue'], 'sub' => false]);
+            $withX = $voucher || $test;
+            $items->push(['name' => $st['name'], 'store' => $st['store'], 'qty' => $st['qty'], 'revenue' => $st['revenue']] + ($withX ? ['voucher' => (int) ($st['voucher'] ?? 0), 'test' => (int) ($st['test'] ?? 0)] : []) + ['sub' => false]);
             $key = $st['store'] ?? '';
-            $stores[$key] ??= ['name' => $st['store'], 'qty' => 0, 'revenue' => 0];
+            $stores[$key] ??= ['name' => $st['store'], 'qty' => 0, 'revenue' => 0] + ($withX ? ['voucher' => 0, 'test' => 0] : []);
+            if ($withX) {
+                $stores[$key]['voucher'] += (int) ($st['voucher'] ?? 0);
+                $stores[$key]['test'] += (int) ($st['test'] ?? 0);
+            }
             $stores[$key]['qty'] += $st['qty'];
             $stores[$key]['revenue'] += $st['revenue'] + ($st['addprint']['revenue'] ?? 0);
             if ($st['addprint']) {
@@ -552,6 +601,9 @@ class CashierShiftService
             'sessions' => (int) $items->where('sub', false)->sum('qty'),
             'transactions' => $totals['photobox_transactions_count'],
             'revenue' => $totals['photobox_sales_total'],
+            'extras' => ['voucher' => $voucher, 'test' => $test],
+            'voucher_total' => (int) $items->sum('voucher'),
+            'test_total' => (int) $items->sum('test'),
             'items' => $items->all(),
             // subtotal per toko; hanya berarti bila ada studio yang punya toko
             'stores' => collect($stores)->contains(fn ($x) => $x['name'] !== null) ? array_values($stores) : [],

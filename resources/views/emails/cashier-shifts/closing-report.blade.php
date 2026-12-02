@@ -79,6 +79,8 @@
                                             <td style="padding:6px 12px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;">Item</td>
                                             <td style="padding:6px 8px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;text-align:right;">Jumlah</td>
                                             <td style="padding:6px 12px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;text-align:right;">Nominal</td>
+                                            @if ($pbX['voucher'])<td style="{{ $pbTh }}">Voucher</td>@endif
+                                            @if ($pbX['test'])<td style="{{ $pbTh }}color:#b45309;">Test</td>@endif
                                         </tr>
                                         @foreach ($recap['groups'] as $group)
                                             <tr>
@@ -118,10 +120,13 @@
                             @if ($showPhotobox)
                             @php
                                 $pbRecap = $summary['photobox_recap'] ?? ['sessions' => 0, 'items' => []];
+                                $pbX = $pbRecap['extras'] ?? ['voucher' => false, 'test' => false];
+                                $pbCols = ($pbX['voucher'] ? 1 : 0) + ($pbX['test'] ? 1 : 0);
+                                $pbTh = 'padding:6px 8px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;text-align:right;';
                             @endphp
                             <div style="margin-top:16px;">
                                 <p style="margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Photobox · dari APP booth</p>
-                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Sesi yang dibayar langsung di app photobox (QRIS photobox / transaksi photobox yang diedit di kasir), per studio.</p>
+                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Per studio. <b>Sesi + Nominal</b> = QRIS yang lunas (masuk total penjualan).@if ($pbX['voucher']) <b>Voucher</b> = sesi lunas tanpa bayar (Rp 0).@endif @if ($pbX['test']) <b>Test</b> = uji coba / sandbox.@endif @if ($pbCols) Voucher dan Test tidak masuk total penjualan.@endif</p>
                                 @if (empty($pbRecap['items']))
                                     <p style="margin:0;font-size:14px;color:#94a3b8;">Belum ada sesi photobox pada shift ini.</p>
                                 @else
@@ -140,21 +145,27 @@
                                                     $pbStoreRow = collect($pbRecap['stores'])->first(fn ($x) => ($x['name'] ?? null) === $pbLastStore);
                                                 @endphp
                                                 <tr>
-                                                    <td style="padding:6px 12px;background:#f1f5f9;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:.04em;border-top:1px solid #e2e8f0;">{{ $pbLastStore ? 'Toko '.$pbLastStore : 'Tanpa toko' }}</td>
+                                                    <td style="padding:6px 12px;background:#f1f5f9;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:.04em;border-top:1px solid #e2e8f0;">{{ $pbLastStore ? (str_starts_with(mb_strtolower($pbLastStore), 'toko') ? $pbLastStore : 'Toko '.$pbLastStore) : 'Tanpa toko' }}</td>
                                                     <td style="padding:6px 8px;background:#f1f5f9;text-align:right;font-size:12px;font-weight:700;color:#64748b;border-top:1px solid #e2e8f0;">{{ $pbStoreRow['qty'] ?? '' }}</td>
                                                     <td style="padding:6px 12px;background:#f1f5f9;text-align:right;font-size:12px;font-weight:700;color:#64748b;border-top:1px solid #e2e8f0;white-space:nowrap;">{{ $pbStoreRow ? $rp($pbStoreRow['revenue']) : '' }}</td>
+                                                    @if ($pbX['voucher'])<td style="padding:6px 8px;background:#f1f5f9;text-align:right;font-size:12px;font-weight:700;color:#64748b;border-top:1px solid #e2e8f0;">{{ $pbStoreRow['voucher'] ?? '' }}</td>@endif
+                                                    @if ($pbX['test'])<td style="padding:6px 8px;background:#f1f5f9;text-align:right;font-size:12px;font-weight:700;color:#b45309;border-top:1px solid #e2e8f0;">{{ $pbStoreRow['test'] ?? '' }}</td>@endif
                                                 </tr>
                                             @endif
                                             <tr>
                                                 <td style="padding:{{ $pbSub ? '3px 12px 3px 28px' : '6px 12px' }};color:{{ $pbSub ? '#b45309' : '#334155' }};font-size:{{ $pbSub ? '12px' : '14px' }};border-top:1px solid #f1f5f9;">{{ $pbSub ? '↳ ' : '' }}{{ $pbItem['name'] }}</td>
                                                 <td style="padding:{{ $pbSub ? '3px 8px' : '6px 8px' }};text-align:right;font-weight:{{ $pbSub ? '400' : '600' }};color:{{ $pbSub ? '#b45309' : '#0f172a' }};font-size:{{ $pbSub ? '12px' : '14px' }};border-top:1px solid #f1f5f9;white-space:nowrap;">{{ $pbItem['qty'] }}</td>
                                                 <td style="padding:{{ $pbSub ? '3px 12px' : '6px 12px' }};text-align:right;color:{{ $pbSub ? '#b45309' : '#475569' }};font-size:{{ $pbSub ? '12px' : '14px' }};border-top:1px solid #f1f5f9;white-space:nowrap;">{{ $rp($pbItem['revenue']) }}</td>
+                                                @if ($pbX['voucher'])<td style="padding:{{ $pbSub ? '3px 8px' : '6px 8px' }};text-align:right;color:#475569;font-size:{{ $pbSub ? '12px' : '14px' }};border-top:1px solid #f1f5f9;">{{ $pbSub ? '' : (($pbItem['voucher'] ?? 0) ?: '-') }}</td>@endif
+                                                @if ($pbX['test'])<td style="padding:{{ $pbSub ? '3px 8px' : '6px 8px' }};text-align:right;color:#b45309;font-size:{{ $pbSub ? '12px' : '14px' }};border-top:1px solid #f1f5f9;">{{ $pbSub ? '' : (($pbItem['test'] ?? 0) ?: '-') }}</td>@endif
                                             </tr>
                                         @endforeach
                                         <tr>
                                             <td style="padding:10px 12px;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;">Total photobox</td>
                                             <td style="padding:10px 8px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;">{{ $pbRecap['sessions'] }}</td>
                                             <td style="padding:10px 12px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;white-space:nowrap;">{{ $rp($pbRecap['revenue']) }}</td>
+                                            @if ($pbX['voucher'])<td style="padding:10px 8px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;">{{ $pbRecap['voucher_total'] ?? 0 }}</td>@endif
+                                            @if ($pbX['test'])<td style="padding:10px 8px;text-align:right;font-weight:700;color:#b45309;border-top:1px solid #e2e8f0;">{{ $pbRecap['test_total'] ?? 0 }}</td>@endif
                                         </tr>
                                     </table>
                                 @endif
@@ -163,8 +174,8 @@
                             @php $pbExtra = $summary['photobox_extras'] ?? ['voucher' => null, 'test' => null]; @endphp
                             @if (! empty($pbExtra['voucher']))
                             <div style="margin-top:16px;">
-                                <p style="margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Voucher / gratis · Rp 0</p>
-                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Sesi photobox yang lunas tanpa bayar (pakai voucher). Tidak masuk total penjualan.</p>
+                                <p style="margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Voucher dipakai · per kode</p>
+                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Rincian kode voucher dari kolom Voucher di atas.</p>
                                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #e2e8f0;border-radius:10px;">
                                     @foreach ($pbExtra['voucher']['items'] as $vx)
                                         <tr>
@@ -180,26 +191,6 @@
                             </div>
                             @elseif (array_key_exists('voucher', $pbExtra) && $pbExtra['voucher'] !== null)
                             <div style="margin-top:16px;"><p style="margin:0;font-size:12px;color:#94a3b8;">Voucher / gratis: tidak ada pada shift ini.</p></div>
-                            @endif
-                            @if (! empty($pbExtra['test']))
-                            <div style="margin-top:16px;">
-                                <p style="margin:0 0 6px;font-size:12px;color:#b45309;text-transform:uppercase;letter-spacing:.05em;">Transaksi uji (TEST)</p>
-                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Hanya uji coba / sandbox. Tidak masuk pendapatan maupun total di atas.</p>
-                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;">
-                                    @foreach ($pbExtra['test']['items'] as $tx)
-                                        <tr>
-                                            <td style="padding:6px 12px;color:#334155;border-top:1px solid #fef3c7;">{{ $tx['name'] }}</td>
-                                            <td style="padding:6px 12px;text-align:right;font-weight:600;color:#0f172a;border-top:1px solid #fef3c7;">{{ $tx['qty'] }}</td>
-                                        </tr>
-                                    @endforeach
-                                    <tr>
-                                        <td style="padding:10px 12px;font-weight:700;color:#0f172a;border-top:1px solid #fde68a;">Total TEST</td>
-                                        <td style="padding:10px 12px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #fde68a;">{{ $pbExtra['test']['count'] }}</td>
-                                    </tr>
-                                </table>
-                            </div>
-                            @elseif (array_key_exists('test', $pbExtra) && $pbExtra['test'] !== null)
-                            <div style="margin-top:16px;"><p style="margin:0;font-size:12px;color:#94a3b8;">Transaksi uji (TEST): tidak ada pada shift ini.</p></div>
                             @endif
                             @endif
 

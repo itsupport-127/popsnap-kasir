@@ -453,7 +453,9 @@ class StoreScheduleTest extends TestCase
         $m = new CashierShiftClosingReportMail($shift);
         $this->assertSame(['voucher' => null, 'test' => null], $m->summary['photobox_extras']);
         $this->assertSame(35000, $m->summary['photobox']);
-        $this->assertStringNotContainsString('Voucher / gratis', $m->render());
+        $this->assertStringNotContainsString('Voucher dipakai', $m->render());
+        $this->assertSame(0, $m->summary['photobox_recap']['voucher_total']);
+        $this->assertSame(0, $m->summary['photobox_recap']['test_total']);
 
         // voucher on
         $sch->update(['report_include_voucher' => true]);
@@ -461,22 +463,49 @@ class StoreScheduleTest extends TestCase
         $this->assertSame(3, $m->summary['photobox_extras']['voucher']['count']);
         $this->assertSame([['code' => 'GRATIS1', 'qty' => 2], ['code' => 'STAFF', 'qty' => 1]], $m->summary['photobox_extras']['voucher']['items']);
         $this->assertNull($m->summary['photobox_extras']['test']);
-        $this->assertStringContainsString('Voucher / gratis', $m->render());
+        $this->assertStringContainsString('Voucher dipakai', $m->render());
+        $this->assertSame(['voucher' => true, 'test' => false], $m->summary['photobox_recap']['extras']);
+        $this->assertSame(3, $m->summary['photobox_recap']['voucher_total']);
+        $this->assertSame(0, $m->summary['photobox_recap']['test_total'], 'test belum dinyalakan');
         $this->assertStringContainsString('GRATIS1', $m->render());
         $this->assertStringNotContainsString('Transaksi uji', $m->render());
 
         // test on (dan voucher tetap tidak mencampur test)
         $sch->update(['report_include_test' => true]);
         $m = new CashierShiftClosingReportMail($shift->fresh());
-        $this->assertSame(2, $m->summary['photobox_extras']['test']['count']);
-        $this->assertSame(3, $m->summary['photobox_extras']['voucher']['count']);
-        $this->assertStringContainsString('Transaksi uji (TEST)', $m->render());
+        $this->assertSame(2, $m->summary['photobox_recap']['test_total']);
+        $this->assertSame(3, $m->summary['photobox_recap']['voucher_total']);
+        $row = collect($m->summary['photobox_recap']['items'])->firstWhere('name', 'Studio 1990');
+        $this->assertNotNull($row);
+        $this->assertStringContainsString('>Test<', $m->render());
 
         // total penjualan tidak berubah oleh rincian tambahan; sumber "kasir manual saja" menyembunyikannya
         $this->assertSame(35000, $m->summary['photobox']);
         $this->assertSame(35000, $m->summary['total']);
         $sch->update(['report_source' => 'manual']);
         $this->assertSame(['voucher' => null, 'test' => null], (new CashierShiftClosingReportMail($shift->fresh()))->summary['photobox_extras']);
+    }
+
+    public function test_shift_page_always_shows_voucher_and_test_columns_even_when_email_options_are_off(): void
+    {
+        $store = $this->store('Toko CCM');
+        $this->schedule($store); // opsi email voucher & test MATI
+        $studio = new \App\Models\PhotoboxStudio(['name' => 'Studio CCM Music', 'is_active' => true, 'token_hash' => bin2hex(random_bytes(32)), 'store_id' => $store->id]);
+        $studio->save();
+        $u = User::factory()->create(['name' => 'ccm']);
+        $u->assignRole(Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']));
+        $u->givePermissionTo(Permission::firstOrCreate(['name' => 'cashier-shifts-access', 'guard_name' => 'web']));
+        $shift = $this->openShiftAt($u, $store, '09:00');
+        foreach ([[1, 35000, false, null], [2, 0, false, 'V1'], [3, 0, true, null]] as [$n, $amt, $test, $v]) {
+            (new \App\Models\PhotoboxTransaction(['order_no' => "PB-P-0$n", 'studio_id' => $studio->id, 'mode' => 'photo', 'method' => 'qris', 'amount' => $amt, 'status' => 'paid', 'is_test' => $test, 'voucher_code' => $v, 'paid_at' => $this->at('10:00')]))->save();
+        }
+        Carbon::setTestNow($this->at('22:15'));
+        app(CashierShiftService::class)->closeShift($shift->fresh(), $u, 0, null);
+
+        $this->actingAs($u)->get(route('cashier-shifts.show', $shift))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('photoboxRecap.extras.voucher', true)->where('photoboxRecap.extras.test', true)
+                ->where('photoboxRecap.voucher_total', 1)->where('photoboxRecap.test_total', 1)->where('photoboxRecap.sessions', 1)
+                ->where('photoboxVoucherCodes.items.0.code', 'V1'));
     }
 
     public function test_admin_saves_voucher_and_test_options(): void

@@ -163,6 +163,10 @@ function PhotoboxRecapTable({ recap }) {
     }
 
     const num = "px-3 py-2 text-right tabular-nums whitespace-nowrap";
+    const xv = !!recap?.extras?.voucher;
+    const xt = !!recap?.extras?.test;
+    const storeName = (n) => (n ? (/^toko/i.test(n) ? n : `Toko ${n}`) : "Tanpa toko");
+    const cell = (v) => (v ? v : "-");
 
     return (
         <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
@@ -172,6 +176,8 @@ function PhotoboxRecapTable({ recap }) {
                         <th className="px-3 py-2 text-left font-medium">Studio</th>
                         <th className="px-3 py-2 text-right font-medium">Sesi</th>
                         <th className="px-3 py-2 text-right font-medium">Nominal</th>
+                        {xv && <th className="px-3 py-2 text-right font-medium">Voucher</th>}
+                        {xt && <th className="px-3 py-2 text-right font-medium text-amber-600">Test</th>}
                     </tr>
                 </thead>
                 <tbody>
@@ -182,15 +188,19 @@ function PhotoboxRecapTable({ recap }) {
                         <React.Fragment key={`${idx}-${item.name}`}>
                         {showStore && (
                             <tr className="border-t border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60">
-                                <td className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">{item.store ? `Toko ${item.store}` : "Tanpa toko"}</td>
+                                <td className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">{storeName(item.store)}</td>
                                 <td className={`${num} text-xs font-semibold text-slate-500`}>{sub?.qty ?? ""}</td>
                                 <td className={`${num} text-xs font-semibold text-slate-500`}>{sub ? formatCurrency(sub.revenue) : ""}</td>
+                                {xv && <td className={`${num} text-xs font-semibold text-slate-500`}>{sub?.voucher ?? ""}</td>}
+                                {xt && <td className={`${num} text-xs font-semibold text-amber-600`}>{sub?.test ?? ""}</td>}
                             </tr>
                         )}
                         <tr className={`border-t border-slate-100 dark:border-slate-800 ${item.sub ? "bg-amber-50/50 dark:bg-amber-500/5" : ""}`}>
                             <td className={`px-3 py-2 ${item.sub ? "pl-8 text-xs text-amber-700 dark:text-amber-400" : "text-slate-700 dark:text-slate-300"}`}>{item.sub ? `↳ ${item.name}` : item.name}</td>
                             <td className={`${num} ${item.sub ? "text-xs text-amber-700 dark:text-amber-400" : "font-semibold text-slate-900 dark:text-white"}`}>{item.qty}</td>
                             <td className={`${num} ${item.sub ? "text-xs text-amber-700 dark:text-amber-400" : "text-slate-600 dark:text-slate-400"}`}>{formatCurrency(item.revenue)}</td>
+                            {xv && <td className={`${num} text-slate-600 dark:text-slate-400`}>{item.sub ? "" : cell(item.voucher)}</td>}
+                            {xt && <td className={`${num} text-amber-600`}>{item.sub ? "" : cell(item.test)}</td>}
                         </tr>
                         </React.Fragment>
                         );
@@ -199,6 +209,8 @@ function PhotoboxRecapTable({ recap }) {
                         <td className="px-3 py-2 text-slate-900 dark:text-white">Total photobox</td>
                         <td className={`${num} text-slate-900 dark:text-white`}>{recap.sessions}</td>
                         <td className={`${num} text-slate-900 dark:text-white`}>{formatCurrency(recap.revenue)}</td>
+                        {xv && <td className={`${num} text-slate-900 dark:text-white`}>{recap.voucher_total ?? 0}</td>}
+                        {xt && <td className={`${num} text-amber-600`}>{recap.test_total ?? 0}</td>}
                     </tr>
                 </tbody>
             </table>
@@ -214,6 +226,7 @@ function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subj
     if (preview) {
         summary = { ...summary, cash: preview.cash, qris: preview.qris, photobox: preview.photobox, photoboxCount: preview.photobox_count, storeTotal: preview.store_total, total: preview.total, expense: preview.expense };
         note = preview.note;
+        photoboxRecap = preview.photobox_recap ?? photoboxRecap;
         subject = preview.subject;
         storeLabel = preview.title_label;
     }
@@ -276,23 +289,13 @@ function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subj
 
                             {showPhotobox && preview?.extras?.voucher && (
                                 <div className="mt-4">
-                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Voucher / gratis · Rp 0 <span className="normal-case">(tidak masuk total)</span></p>
+                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Voucher dipakai · per kode</p>
                                     <div className="rounded-lg border border-slate-200 text-sm dark:border-slate-700">
                                         {preview.extras.voucher.items.map((v) => (<p key={v.code} className="flex justify-between border-b border-slate-100 px-3 py-1.5 last:border-0 dark:border-slate-800"><span>{v.code}</span><span className="font-semibold">{v.qty}</span></p>))}
                                         <p className="flex justify-between px-3 py-1.5 font-bold"><span>Total voucher</span><span>{preview.extras.voucher.count}</span></p>
                                     </div>
                                 </div>
                             )}
-                            {showPhotobox && preview?.extras?.test && (
-                                <div className="mt-4">
-                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-amber-600">Transaksi uji (TEST) <span className="normal-case text-slate-400">(tidak masuk pendapatan)</span></p>
-                                    <div className="rounded-lg border border-amber-200 bg-amber-50/60 text-sm dark:border-amber-900/50 dark:bg-amber-900/10">
-                                        {preview.extras.test.items.map((t) => (<p key={t.name} className="flex justify-between px-3 py-1.5"><span>{t.name}</span><span className="font-semibold">{t.qty}</span></p>))}
-                                        <p className="flex justify-between px-3 py-1.5 font-bold"><span>Total TEST</span><span>{preview.extras.test.count}</span></p>
-                                    </div>
-                                </div>
-                            )}
-
                             {showStore && (
                                 <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
                                     <p className="text-[11px] uppercase tracking-wide text-slate-400">Note</p>
@@ -333,6 +336,7 @@ export default function Show({
     cashierShift,
     itemRecap = null,
     photoboxRecap = null,
+    photoboxVoucherCodes = null,
     canForceClose = false,
     canSendReportEmail = false,
     reportRecipients = [],
@@ -866,9 +870,19 @@ export default function Show({
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                     <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Rekap Photobox · dari App booth</h2>
                     <p className="mb-4 mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        Sesi photobox yang lunas selama shift ini (QRIS / voucher), per studio. Transaksi uji (mode simulasi atau sandbox) tidak ikut terhitung. Rekap yang sama ikut terkirim di email tutup kasir.
+                        Per studio. <b>Sesi + Nominal</b> = QRIS yang lunas (masuk total penjualan). <b>Voucher</b> = sesi lunas tanpa bayar (Rp 0). <b className="text-amber-600">Test</b> = uji coba / sandbox. Voucher dan Test hanya untuk dilacak dan tidak masuk total penjualan. Di email, kolom Voucher dan Test ikut hanya kalau dinyalakan di Jadwal & laporan toko.
                     </p>
                     <PhotoboxRecapTable recap={photoboxRecap} />
+                    {photoboxVoucherCodes?.items?.length > 0 && (
+                        <div className="mt-4">
+                            <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Voucher dipakai · per kode</p>
+                            <div className="flex flex-wrap gap-2">
+                                {photoboxVoucherCodes.items.map((v) => (
+                                    <span key={v.code} className="rounded-full border border-slate-200 px-3 py-1 text-xs dark:border-slate-700"><span className="font-mono">{v.code}</span> <b>× {v.qty}</b></span>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </>

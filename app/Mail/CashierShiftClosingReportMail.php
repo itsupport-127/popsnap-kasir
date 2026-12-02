@@ -100,7 +100,8 @@ class CashierShiftClosingReportMail extends Mailable
     {
         $opt = app(StoreScheduleService::class)->reportExtrasFor($shift->photobox_store_id);
 
-        return $service->calculatePhotoboxExtras($shift, $opt['voucher'], $opt['test']);
+        // Test sudah tampil sebagai kolom di rekap per studio; di sini cukup rincian kode voucher.
+        return $service->calculatePhotoboxExtras($shift, $opt['voucher'], false);
     }
 
     private function buildSummary(): array
@@ -120,6 +121,7 @@ class CashierShiftClosingReportMail extends Mailable
         $source = app(StoreScheduleService::class)->reportSourceFor($shift);
         $showStore = $source !== PhotoboxStoreSchedule::SOURCE_PHOTOBOX;
         $showPhotobox = $source !== PhotoboxStoreSchedule::SOURCE_MANUAL;
+        $opt = app(StoreScheduleService::class)->reportExtrasFor($shift->photobox_store_id);
         if (! $showStore) {
             $cash = 0;
             $qris = 0;
@@ -139,7 +141,7 @@ class CashierShiftClosingReportMail extends Mailable
             'qris' => $qris,
             'photobox' => $photoboxTotal,
             'photobox_count' => $showPhotobox ? $photobox['photobox_transactions_count'] : 0,
-            'photobox_recap' => $showPhotobox ? $service->calculatePhotoboxRecap($shift) : ['sessions' => 0, 'items' => []],
+            'photobox_recap' => $showPhotobox ? $service->calculatePhotoboxRecap($shift, $opt['voucher'], $opt['test']) : ['sessions' => 0, 'items' => []],
             'photobox_extras' => $showPhotobox ? $this->buildExtras($service, $shift) : ['voucher' => null, 'test' => null],
             'studios' => $service->studiosOf($shift),
             'studio_label' => $service->scopeLabel($shift),

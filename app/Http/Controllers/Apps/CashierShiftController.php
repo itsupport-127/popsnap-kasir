@@ -70,7 +70,8 @@ class CashierShiftController extends Controller
         return Inertia::render('Dashboard/CashierShifts/Show', [
             'cashierShift' => $this->transformShift($cashierShift),
             'itemRecap' => $this->cashierShiftService->calculateItemRecap($cashierShift),
-            'photoboxRecap' => $this->cashierShiftService->calculatePhotoboxRecap($cashierShift),
+            'photoboxRecap' => $this->cashierShiftService->calculatePhotoboxRecap($cashierShift, true, true),
+            'photoboxVoucherCodes' => $this->cashierShiftService->calculatePhotoboxExtras($cashierShift, true, false)['voucher'],
             'canForceClose' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-force-close'),
             'canSendReportEmail' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-close'),
             'reportRecipients' => $this->cashierShiftService->reportRecipients($cashierShift),
@@ -334,6 +335,7 @@ class CashierShiftController extends Controller
             'expense' => (int) $m['expense'],
             'note' => $m['note'],
             'extras' => $m['photobox_extras'],
+            'photobox_recap' => $m['photobox_recap'],
         ];
     }
 }
