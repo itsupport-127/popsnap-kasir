@@ -333,6 +333,7 @@ class CashierShiftController extends Controller
             'total' => (int) $m['total'],
             'expense' => (int) $m['expense'],
             'note' => $m['note'],
+            'extras' => $m['photobox_extras'],
         ];
     }
 }

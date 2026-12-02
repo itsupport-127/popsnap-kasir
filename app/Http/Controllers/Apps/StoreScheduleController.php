@@ -52,12 +52,15 @@ class StoreScheduleController extends Controller
                     'report_recipients' => (string) ($row->report_recipients ?? ''),
                     'mail_from_address' => (string) ($row->mail_from_address ?? ''),
                     'mail_from_name' => (string) ($row->mail_from_name ?? ''),
+                    'report_include_voucher' => (bool) ($row->report_include_voucher ?? false),
+                    'report_include_test' => (bool) ($row->report_include_test ?? false),
                 ];
             })->values(),
             'cashiers' => $cashiers,
             'recipients' => $this->shifts->reportRecipients(),
             'defaultFrom' => ['address' => config('mail.from.address'), 'name' => config('mail.from.name')],
             'mailReady' => Schema::hasColumn('photobox_store_schedules', 'report_recipients'),
+            'extrasReady' => Schema::hasColumn('photobox_store_schedules', 'report_include_voucher'),
             'timezone' => config('app.timezone'),
             'now' => now()->format('d/m/Y H:i'),
             'dayNames' => PhotoboxStoreSchedule::DAY_NAMES,
@@ -83,6 +86,8 @@ class StoreScheduleController extends Controller
             'report_recipients' => ['nullable', 'string', 'max:1000'],
             'mail_from_address' => ['nullable', 'email', 'max:190'],
             'mail_from_name' => ['nullable', 'string', 'max:80'],
+            'report_include_voucher' => ['sometimes', 'boolean'],
+            'report_include_test' => ['sometimes', 'boolean'],
         ]);
 
         $recipientList = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,;]+/', (string) ($data['report_recipients'] ?? '')) ?: []))));
@@ -91,6 +96,9 @@ class StoreScheduleController extends Controller
                 throw ValidationException::withMessages(['report_recipients' => "Email penerima tidak valid: {$e}"]);
             }
         }
+        $extraCols = Schema::hasColumn('photobox_store_schedules', 'report_include_voucher')
+            ? ['report_include_voucher' => (bool) ($data['report_include_voucher'] ?? false), 'report_include_test' => (bool) ($data['report_include_test'] ?? false)]
+            : [];
         $mailCols = Schema::hasColumn('photobox_store_schedules', 'report_recipients')
             ? ['report_recipients' => implode(', ', $recipientList) ?: null, 'mail_from_address' => $data['mail_from_address'] ?? null ?: null, 'mail_from_name' => trim((string) ($data['mail_from_name'] ?? '')) ?: null]
             : [];
@@ -118,7 +126,7 @@ class StoreScheduleController extends Controller
             }
         }
 
-        $before = PhotoboxStoreSchedule::query()->where('store_id', $store->id)->first()?->only(['auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name']);
+        $before = PhotoboxStoreSchedule::query()->where('store_id', $store->id)->first()?->only(['auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name', 'report_include_voucher', 'report_include_test']);
         $row = PhotoboxStoreSchedule::query()->updateOrCreate(['store_id' => $store->id], [
             'auto_open_enabled' => $data['auto_open_enabled'],
             'auto_close_enabled' => $data['auto_close_enabled'],
@@ -128,6 +136,7 @@ class StoreScheduleController extends Controller
             'report_source' => $data['report_source'],
             'auto_email_enabled' => $data['auto_email_enabled'],
             ...$mailCols,
+            ...$extraCols,
         ]);
 
         $this->audit->log(
@@ -136,7 +145,7 @@ class StoreScheduleController extends Controller
             auditable: $row,
             description: "Jadwal & laporan toko {$store->name} diperbarui.",
             before: $before,
-            after: $row->only(['auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name']),
+            after: $row->only(['auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name', 'report_include_voucher', 'report_include_test']),
         );
 
         return back()->with('success', "Jadwal & laporan toko {$store->name} disimpan.");

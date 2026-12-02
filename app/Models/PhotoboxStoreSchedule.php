@@ -21,12 +21,15 @@ class PhotoboxStoreSchedule extends Model
     protected $fillable = [
         'store_id', 'auto_open_enabled', 'auto_close_enabled', 'open_cashier_id', 'opening_cash',
         'days', 'report_source', 'auto_email_enabled', 'report_recipients', 'mail_from_address', 'mail_from_name',
+        'report_include_voucher', 'report_include_test',
     ];
 
     protected $casts = [
         'auto_open_enabled' => 'boolean',
         'auto_close_enabled' => 'boolean',
         'auto_email_enabled' => 'boolean',
+        'report_include_voucher' => 'boolean',
+        'report_include_test' => 'boolean',
         'opening_cash' => 'integer',
         'days' => 'array',
     ];

@@ -159,6 +159,48 @@
                                     </table>
                                 @endif
                             </div>
+
+                            @php $pbExtra = $summary['photobox_extras'] ?? ['voucher' => null, 'test' => null]; @endphp
+                            @if (! empty($pbExtra['voucher']))
+                            <div style="margin-top:16px;">
+                                <p style="margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Voucher / gratis · Rp 0</p>
+                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Sesi photobox yang lunas tanpa bayar (pakai voucher). Tidak masuk total penjualan.</p>
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #e2e8f0;border-radius:10px;">
+                                    @foreach ($pbExtra['voucher']['items'] as $vx)
+                                        <tr>
+                                            <td style="padding:6px 12px;color:#334155;border-top:1px solid #f1f5f9;">{{ $vx['code'] }}</td>
+                                            <td style="padding:6px 12px;text-align:right;font-weight:600;color:#0f172a;border-top:1px solid #f1f5f9;">{{ $vx['qty'] }}</td>
+                                        </tr>
+                                    @endforeach
+                                    <tr>
+                                        <td style="padding:10px 12px;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;">Total voucher</td>
+                                        <td style="padding:10px 12px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #e2e8f0;">{{ $pbExtra['voucher']['count'] }}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            @elseif (array_key_exists('voucher', $pbExtra) && $pbExtra['voucher'] !== null)
+                            <div style="margin-top:16px;"><p style="margin:0;font-size:12px;color:#94a3b8;">Voucher / gratis: tidak ada pada shift ini.</p></div>
+                            @endif
+                            @if (! empty($pbExtra['test']))
+                            <div style="margin-top:16px;">
+                                <p style="margin:0 0 6px;font-size:12px;color:#b45309;text-transform:uppercase;letter-spacing:.05em;">Transaksi uji (TEST)</p>
+                                <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">Hanya uji coba / sandbox. Tidak masuk pendapatan maupun total di atas.</p>
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;">
+                                    @foreach ($pbExtra['test']['items'] as $tx)
+                                        <tr>
+                                            <td style="padding:6px 12px;color:#334155;border-top:1px solid #fef3c7;">{{ $tx['name'] }}</td>
+                                            <td style="padding:6px 12px;text-align:right;font-weight:600;color:#0f172a;border-top:1px solid #fef3c7;">{{ $tx['qty'] }}</td>
+                                        </tr>
+                                    @endforeach
+                                    <tr>
+                                        <td style="padding:10px 12px;font-weight:700;color:#0f172a;border-top:1px solid #fde68a;">Total TEST</td>
+                                        <td style="padding:10px 12px;text-align:right;font-weight:700;color:#0f172a;border-top:1px solid #fde68a;">{{ $pbExtra['test']['count'] }}</td>
+                                    </tr>
+                                </table>
+                            </div>
+                            @elseif (array_key_exists('test', $pbExtra) && $pbExtra['test'] !== null)
+                            <div style="margin-top:16px;"><p style="margin:0;font-size:12px;color:#94a3b8;">Transaksi uji (TEST): tidak ada pada shift ini.</p></div>
+                            @endif
                             @endif
 
                             @if ($showStore)

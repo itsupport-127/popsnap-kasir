@@ -297,7 +297,7 @@ class CashierShiftService
      *   3. setingkat: yang dibuka paling awal menang (seri: id terkecil), supaya tidak dobel.
      * Shift lupa-tutup tidak ikut mengklaim di luar batas durasi wajar (MAX_SHIFT_HOURS).
      */
-    private function ownedPhotoboxQuery(CashierShift $shift)
+    private function ownedPhotoboxQuery(CashierShift $shift, bool $real = true)
     {
         [$start, $end] = $this->shiftWindow($shift);
         $studioIds = $shift->studioIds();
@@ -307,7 +307,7 @@ class CashierShiftService
         $hasPivot = Schema::hasTable('cashier_shift_studios');
 
         $query = PhotoboxTransaction::query()
-            ->real()
+            ->where('photobox_transactions.is_test', ! $real)
             ->where('status', 'paid')
             ->whereBetween('paid_at', [$start, $end]);
 
@@ -446,6 +446,40 @@ class CashierShiftService
      *
      * @return array{sessions: int, transactions: int, revenue: int, items: array<int, array{name: string, qty: int, revenue: int}>}
      */
+    /**
+     * Transaksi photobox yang TIDAK masuk pendapatan tapi kadang perlu dilaporkan: voucher / gratis (lunas, Rp 0) dan transaksi uji (TEST).
+     * Hanya dihitung bila opsinya dinyalakan di Jadwal & laporan toko. Tidak pernah ditambahkan ke total penjualan.
+     *
+     * @return array{voucher: ?array{count: int, items: array<int, array{code: string, qty: int}>}, test: ?array{count: int, amount: int, items: array<int, array{name: string, qty: int}>}}
+     */
+    public function calculatePhotoboxExtras(CashierShift $shift, bool $voucher, bool $test): array
+    {
+        $out = ['voucher' => null, 'test' => null];
+        if ((! $voucher && ! $test) || ! Schema::hasTable('photobox_transactions') || ! $shift->opened_at) {
+            return $out;
+        }
+        if ($voucher) {
+            $rows = $this->ownedPhotoboxQuery($shift)
+                ->where('photobox_transactions.amount', '<=', 0)
+                ->select(DB::raw("COALESCE(NULLIF(photobox_transactions.voucher_code, ''), '(tanpa kode)') as code"), DB::raw('COUNT(*) as qty'))
+                ->groupBy(DB::raw("COALESCE(NULLIF(photobox_transactions.voucher_code, ''), '(tanpa kode)')"))
+                ->orderByDesc('qty')->get();
+            $out['voucher'] = ['count' => (int) $rows->sum('qty'), 'items' => $rows->map(fn ($r) => ['code' => (string) $r->code, 'qty' => (int) $r->qty])->all()];
+        }
+        if ($test) {
+            $rows = $this->ownedPhotoboxQuery($shift, false)
+                ->leftJoin('photobox_studios', 'photobox_studios.id', '=', 'photobox_transactions.studio_id')
+                ->select(DB::raw("COALESCE(photobox_studios.name, 'Tanpa studio') as name"), DB::raw('COUNT(*) as qty'), DB::raw('COALESCE(SUM(photobox_transactions.amount), 0) as amount'))
+                ->groupBy('photobox_studios.name')->orderByDesc('qty')->get();
+            $out['test'] = [
+                'count' => (int) $rows->sum('qty'), 'amount' => (int) $rows->sum('amount'),
+                'items' => $rows->map(fn ($r) => ['name' => (string) $r->name, 'qty' => (int) $r->qty])->all(),
+            ];
+        }
+
+        return $out;
+    }
+
     public function calculatePhotoboxRecap(CashierShift $shift): array
     {
         if (! Schema::hasTable('photobox_transactions') || ! $shift->opened_at) {

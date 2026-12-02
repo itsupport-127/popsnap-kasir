@@ -425,6 +425,79 @@ class StoreScheduleTest extends TestCase
         }
     }
 
+    public function test_report_can_include_voucher_and_test_transactions_per_store_without_touching_totals(): void
+    {
+        $store = $this->store('Toko CCM');
+        $sch = $this->schedule($store);
+        $studio = new \App\Models\PhotoboxStudio(['name' => 'Studio 1990', 'is_active' => true, 'token_hash' => bin2hex(random_bytes(32)), 'store_id' => $store->id]);
+        $studio->save();
+        $u = User::factory()->create(['name' => 'ccm']);
+        $shift = $this->openShiftAt($u, $store, '09:00');
+        $mk = function (int $n, int $amount, bool $test, ?string $voucher) use ($studio) {
+            (new \App\Models\PhotoboxTransaction([
+                'order_no' => "PB-T-0$n", 'studio_id' => $studio->id, 'mode' => 'photo', 'method' => $amount > 0 ? 'qris' : 'voucher', 'amount' => $amount,
+                'status' => 'paid', 'is_test' => $test, 'voucher_code' => $voucher, 'booth_created_at' => $this->at('10:00'), 'paid_at' => $this->at('10:01'),
+            ]))->save();
+        };
+        $mk(1, 35000, false, null);           // QRIS asli
+        $mk(2, 0, false, 'GRATIS1');          // voucher
+        $mk(3, 0, false, 'GRATIS1');
+        $mk(4, 0, false, 'STAFF');
+        $mk(5, 35000, true, null);            // test
+        $mk(6, 0, true, 'TESTV');             // test voucher
+        Carbon::setTestNow($this->at('22:15'));
+        app(CashierShiftService::class)->closeShift($shift->fresh(), $u, 0, null);
+        $shift = $shift->fresh();
+
+        // bawaan: mati, tidak ada rincian tambahan; total hanya QRIS asli
+        $m = new CashierShiftClosingReportMail($shift);
+        $this->assertSame(['voucher' => null, 'test' => null], $m->summary['photobox_extras']);
+        $this->assertSame(35000, $m->summary['photobox']);
+        $this->assertStringNotContainsString('Voucher / gratis', $m->render());
+
+        // voucher on
+        $sch->update(['report_include_voucher' => true]);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $this->assertSame(3, $m->summary['photobox_extras']['voucher']['count']);
+        $this->assertSame([['code' => 'GRATIS1', 'qty' => 2], ['code' => 'STAFF', 'qty' => 1]], $m->summary['photobox_extras']['voucher']['items']);
+        $this->assertNull($m->summary['photobox_extras']['test']);
+        $this->assertStringContainsString('Voucher / gratis', $m->render());
+        $this->assertStringContainsString('GRATIS1', $m->render());
+        $this->assertStringNotContainsString('Transaksi uji', $m->render());
+
+        // test on (dan voucher tetap tidak mencampur test)
+        $sch->update(['report_include_test' => true]);
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $this->assertSame(2, $m->summary['photobox_extras']['test']['count']);
+        $this->assertSame(3, $m->summary['photobox_extras']['voucher']['count']);
+        $this->assertStringContainsString('Transaksi uji (TEST)', $m->render());
+
+        // total penjualan tidak berubah oleh rincian tambahan; sumber "kasir manual saja" menyembunyikannya
+        $this->assertSame(35000, $m->summary['photobox']);
+        $this->assertSame(35000, $m->summary['total']);
+        $sch->update(['report_source' => 'manual']);
+        $this->assertSame(['voucher' => null, 'test' => null], (new CashierShiftClosingReportMail($shift->fresh()))->summary['photobox_extras']);
+    }
+
+    public function test_admin_saves_voucher_and_test_options(): void
+    {
+        Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'photobox-manage', 'guard_name' => 'web']);
+        $store = $this->store();
+        $admin = $this->user();
+        $admin->assignRole('admin');
+        $admin->givePermissionTo('photobox-manage');
+        $base = ['auto_open_enabled' => false, 'auto_close_enabled' => false, 'open_cashier_id' => null, 'opening_cash' => 0, 'days' => PhotoboxStoreSchedule::defaultDays(), 'report_source' => 'all', 'auto_email_enabled' => false];
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $base + ['report_include_voucher' => true, 'report_include_test' => false])->assertSessionHasNoErrors();
+        $row = PhotoboxStoreSchedule::where('store_id', $store->id)->first();
+        $this->assertTrue($row->report_include_voucher);
+        $this->assertFalse($row->report_include_test);
+        $this->actingAs($admin)->put(route('photobox-store-schedules.update', $store), $base + ['report_include_voucher' => false, 'report_include_test' => true])->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertFalse($row->report_include_voucher);
+        $this->assertTrue($row->report_include_test);
+    }
+
     public function test_command_runs_and_dry_run_changes_nothing(): void
     {
         $store = $this->store();

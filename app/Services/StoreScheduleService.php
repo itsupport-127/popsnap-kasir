@@ -57,6 +57,27 @@ class StoreScheduleService
         return $out;
     }
 
+    /**
+     * Opsi isi laporan toko ini: sertakan transaksi voucher/gratis dan/atau transaksi uji. Bawaan mati (juga bila kolom belum ada).
+     *
+     * @return array{voucher: bool, test: bool}
+     */
+    public function reportExtrasFor(?int $storeId): array
+    {
+        $out = ['voucher' => false, 'test' => false];
+        if (! $storeId || ! $this->schemaReady()) {
+            return $out;
+        }
+        static $has = null;
+        $has ??= Schema::hasColumn('photobox_store_schedules', 'report_include_voucher');
+        if (! $has) {
+            return $out;
+        }
+        $row = PhotoboxStoreSchedule::query()->where('store_id', $storeId)->first(['report_include_voucher', 'report_include_test']);
+
+        return $row ? ['voucher' => (bool) $row->report_include_voucher, 'test' => (bool) $row->report_include_test] : $out;
+    }
+
     /** Sumber isi laporan email untuk shift ini: all | manual | photobox (bawaan all). */
     public function reportSourceFor(CashierShift $shift): string
     {

@@ -274,6 +274,25 @@ function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subj
                                 </div>
                             )}
 
+                            {showPhotobox && preview?.extras?.voucher && (
+                                <div className="mt-4">
+                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Voucher / gratis · Rp 0 <span className="normal-case">(tidak masuk total)</span></p>
+                                    <div className="rounded-lg border border-slate-200 text-sm dark:border-slate-700">
+                                        {preview.extras.voucher.items.map((v) => (<p key={v.code} className="flex justify-between border-b border-slate-100 px-3 py-1.5 last:border-0 dark:border-slate-800"><span>{v.code}</span><span className="font-semibold">{v.qty}</span></p>))}
+                                        <p className="flex justify-between px-3 py-1.5 font-bold"><span>Total voucher</span><span>{preview.extras.voucher.count}</span></p>
+                                    </div>
+                                </div>
+                            )}
+                            {showPhotobox && preview?.extras?.test && (
+                                <div className="mt-4">
+                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-amber-600">Transaksi uji (TEST) <span className="normal-case text-slate-400">(tidak masuk pendapatan)</span></p>
+                                    <div className="rounded-lg border border-amber-200 bg-amber-50/60 text-sm dark:border-amber-900/50 dark:bg-amber-900/10">
+                                        {preview.extras.test.items.map((t) => (<p key={t.name} className="flex justify-between px-3 py-1.5"><span>{t.name}</span><span className="font-semibold">{t.qty}</span></p>))}
+                                        <p className="flex justify-between px-3 py-1.5 font-bold"><span>Total TEST</span><span>{preview.extras.test.count}</span></p>
+                                    </div>
+                                </div>
+                            )}
+
                             {showStore && (
                                 <div className="mt-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
                                     <p className="text-[11px] uppercase tracking-wide text-slate-400">Note</p>

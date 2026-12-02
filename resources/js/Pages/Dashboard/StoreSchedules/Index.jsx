@@ -24,7 +24,7 @@ function Toggle({ checked, onChange, label, hint }) {
     );
 }
 
-function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defaultFrom, mailReady }) {
+function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defaultFrom, mailReady, extrasReady }) {
     const [f, setF] = useState(() => ({ ...store, days: store.days.map((d) => ({ ...d })) }));
     const [busy, setBusy] = useState(false);
     const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
@@ -39,6 +39,7 @@ function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defau
             auto_open_enabled: f.auto_open_enabled, auto_close_enabled: f.auto_close_enabled,
             open_cashier_id: f.open_cashier_id || null, opening_cash: Number(f.opening_cash) || 0,
             days: f.days, report_source: f.report_source, auto_email_enabled: f.auto_email_enabled,
+            report_include_voucher: !!f.report_include_voucher, report_include_test: !!f.report_include_test,
             report_recipients: f.report_recipients || null, mail_from_address: f.mail_from_address || null, mail_from_name: f.mail_from_name || null,
         }, { preserveScroll: true, onFinish: () => setBusy(false), onSuccess: () => toast.success("Tersimpan"), onError: () => toast.error("Periksa isian") });
     };
@@ -107,6 +108,13 @@ function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defau
                             ))}
                         </div>
                         <p className="mt-1 text-[11px] text-slate-500">Berlaku untuk email laporan tutup kasir toko ini, baik otomatis maupun yang dikirim manual dari halaman shift.</p>
+                        {extrasReady && (
+                            <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                                <p className="text-[11px] text-slate-500">Transaksi QRIS yang lunas selalu masuk laporan. Dua jenis ini bisa kamu tampilkan sebagai rincian tambahan (hanya kalau Isi laporan memuat Photobox):</p>
+                                <Toggle checked={!!f.report_include_voucher} onChange={(v) => set("report_include_voucher", v)} label="Sertakan transaksi voucher / gratis" hint="Daftar sesi yang lunas tanpa bayar (Rp 0), per kode voucher, supaya pemakaian voucher bisa dilacak. Tidak masuk total penjualan." />
+                                <Toggle checked={!!f.report_include_test} onChange={(v) => set("report_include_test", v)} label="Sertakan transaksi uji (TEST)" hint="Jumlah transaksi uji / sandbox per studio. Tidak pernah masuk pendapatan." />
+                            </div>
+                        )}
                     </div>
                     {mailReady && (
                         <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
@@ -134,7 +142,7 @@ function StoreCard({ store, cashiers, dayNames, errors, defaultRecipients, defau
     );
 }
 
-export default function Index({ stores, cashiers, recipients, defaultFrom, mailReady, timezone, now, dayNames, errors }) {
+export default function Index({ stores, cashiers, recipients, defaultFrom, mailReady, extrasReady, timezone, now, dayNames, errors }) {
     return (
         <>
             <Head title="Jadwal & laporan toko" />
@@ -149,7 +157,7 @@ export default function Index({ stores, cashiers, recipients, defaultFrom, mailR
             {recipients.length > 0 && <p className="mb-3 text-xs text-slate-500">Penerima bawaan (dipakai toko yang kolom penerimanya kosong): {recipients.join(", ")}</p>}
             {stores.length === 0 && <div className={card}>Belum ada toko. Buat toko dulu di Transaksi Photobox → Toko &amp; studio.</div>}
             <div className="space-y-4">
-                {stores.map((s) => <StoreCard key={s.id} store={s} cashiers={cashiers} dayNames={dayNames} errors={errors} defaultRecipients={recipients} defaultFrom={defaultFrom} mailReady={mailReady} />)}
+                {stores.map((s) => <StoreCard key={s.id} store={s} cashiers={cashiers} dayNames={dayNames} errors={errors} defaultRecipients={recipients} defaultFrom={defaultFrom} mailReady={mailReady} extrasReady={extrasReady} />)}
             </div>
         </>
     );
