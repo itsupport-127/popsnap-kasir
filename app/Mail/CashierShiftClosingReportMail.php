@@ -143,6 +143,7 @@ class CashierShiftClosingReportMail extends Mailable
             'photobox_count' => $showPhotobox ? $photobox['photobox_transactions_count'] : 0,
             'photobox_recap' => $showPhotobox ? $service->calculatePhotoboxRecap($shift, $opt['voucher'], $opt['test']) : ['sessions' => 0, 'items' => []],
             'photobox_extras' => $showPhotobox ? $this->buildExtras($service, $shift) : ['voucher' => null, 'test' => null],
+            'photobox_detail' => $showPhotobox ? $service->calculatePhotoboxDetail($shift) : ['rows' => [], 'counts' => []],
             'studios' => $service->studiosOf($shift),
             'studio_label' => $service->scopeLabel($shift),
             'store_total' => $storeTotal,

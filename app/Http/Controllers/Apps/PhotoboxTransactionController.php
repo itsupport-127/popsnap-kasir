@@ -134,6 +134,7 @@ class PhotoboxTransactionController extends Controller
             $r['gallery_expires_at'] = (! empty($g['expiresAt']) && empty($g['expired'])) ? \Carbon\Carbon::createFromTimestampMs((int) $g['expiresAt'])->toIso8601String() : null;
             // Kode link (token) untuk pelacakan: sama dengan yang tampil di website galeri
             $r['link_code'] = $tok;
+            $r['gallery_brand'] = GalleryStatus::brandName($r['gallery_url']);
             // Belum lengkap di kode link ini, tapi ada sesi galeri dengan NOMOR TRANSAKSI yang sama dan sudah berisi file
             $r['gallery_alt'] = in_array($r['gallery_state'], [null, 'pending', 'partial'], true)
                 ? GalleryStatus::alternative($tok, $byOrder[$r['order_no']] ?? [])

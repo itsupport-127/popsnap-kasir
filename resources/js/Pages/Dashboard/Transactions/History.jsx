@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Head, router, Link, usePage } from "@inertiajs/react";
+import { fillWaTemplate } from "@/Utils/waTemplate";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import Button from "@/Components/Dashboard/Button";
 import Table from "@/Components/Dashboard/Table";
@@ -63,6 +64,7 @@ const paymentMethodLabel = (method) => {
 };
 
 const History = ({ transactions, filters, categories = [] }) => {
+    const waInvoiceTpl = usePage().props.storeProfile?.wa_templates?.history_invoice; // Pengaturan > Sapaan WhatsApp
     const { can } = useAuthorization();
     const canCreateSalesReturn = can("sales-returns-create");
     const canConfirmPayment = can("transactions-confirm-payment");
@@ -505,11 +507,10 @@ const History = ({ transactions, filters, categories = [] }) => {
                                                     ) : null}
                                                     <a
                                                         href={`https://wa.me/?text=${encodeURIComponent(
-                                                            `Invoice ${transaction.invoice}: ${route(
-                                                                "transactions.public",
-                                                                transaction.invoice,
-                                                                true
-                                                            )}`
+                                                            fillWaTemplate(
+                                                                waInvoiceTpl || "Invoice {invoice}: {link}",
+                                                                { invoice: transaction.invoice, link: route("transactions.public", transaction.invoice, true) }
+                                                            )
                                                         )}`}
                                                         target="_blank"
                                                         rel="noopener noreferrer"

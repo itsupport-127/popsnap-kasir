@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Head, Link, router, useForm } from "@inertiajs/react";
+import { Head, Link, router, useForm, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import useLiveRefresh from "@/Hooks/useLiveRefresh";
 import Table from "@/Components/Dashboard/Table";
@@ -7,6 +7,7 @@ import Pagination from "@/Components/Dashboard/Pagination";
 import AddCustomerModal from "@/Components/POS/AddCustomerModal";
 import Swal from "sweetalert2";
 import toast from "react-hot-toast";
+import { fillWaTemplate } from "@/Utils/waTemplate";
 import { IconBrandWhatsapp, IconCamera, IconCheck, IconChevronDown, IconCopy, IconExternalLink, IconFlask, IconKey, IconPencil, IconPlus, IconSearch, IconTrash, IconUser, IconUserPlus, IconX } from "@tabler/icons-react";
 
 // order_no berasal dari app booth (teks bebas sampai 64 karakter): HARUS di-escape sebelum masuk ke html SweetAlert.
@@ -38,13 +39,15 @@ const copyText = async (text, okMsg = "Link disalin") => {
     toast.success(okMsg);
 };
 // Sapaan WhatsApp otomatis. Nomor pelanggan diambil dari transaksi kasir (kalau ada), kalau tidak ada CS pilih sendiri kontaknya.
+const DEFAULT_GALLERY_TPL = "Hii {nama}! Terima kasih sudah seru-seruan bareng {brand}!\nIni soft file foto kamu, yuk langsung dilihat dan diunduh:\n{link}{batas}\n\nSemoga hasilnya bikin senyum-senyum sendiri. Kami tunggu kamu lagi di {brand}, siap bergaya lebih seru!";
+let waTemplate = null; // diisi halaman dari Pengaturan > Sapaan WhatsApp
 const waLink = (t, c = null) => {
     const name = c ? c.name : t.customer_name, wa = c ? c.wa : t.customer_wa;
-    const hai = name ? `Hii ${name}!` : "Hii kak!";
-    // Tanpa emoji / stiker: karakter emoji sering rusak ("?") di tautan wa.me pada sebagian perangkat
+    const brand = t.gallery_brand || "Popsnap"; // Popsnap / Papyrus: ikut subdomain link galeri
     const until = t.gallery_expires_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(new Date(t.gallery_expires_at)) : null;
-    const note = until ? `\n\nLink ini aktif sampai ${until} WIB, jadi jangan lupa diunduh sebelum itu ya.` : "";
-    const text = `${hai} Terima kasih sudah seru-seruan bareng Popsnap!\nIni soft file foto kamu, yuk langsung dilihat dan diunduh:\n${t.gallery_url}${note}\n\nSemoga hasilnya bikin senyum-senyum sendiri. Kami tunggu kamu lagi di Popsnap, siap bergaya lebih seru!`;
+    const batas = until ? `\n\nLink ini aktif sampai ${until} WIB, jadi jangan lupa diunduh sebelum itu ya.` : "";
+    // Isi pesan dari Pengaturan > Sapaan WhatsApp. Tanpa emoji / stiker: karakter emoji sering rusak ("?") di tautan wa.me.
+    const text = fillWaTemplate(waTemplate || DEFAULT_GALLERY_TPL, { nama: name || "kak", brand, link: t.gallery_url, batas });
     return `https://wa.me/${wa || ""}?text=${encodeURIComponent(text)}`;
 };
 const fmtCode = (c) => (/^[A-Z0-9]{10}$/.test(c || "") ? `${c.slice(0, 4)} ${c.slice(4, 8)} ${c.slice(8)}` : c);
@@ -332,6 +335,7 @@ function MoreToggle({ total, limit, open, onToggle }) {
 }
 
 export default function Index({ filters, range, transactions, summary, studios, stores = [], scope = null, galleryStatusOn, canManage, canEdit, canDelete, testCount = 0, apiUrl, newToken, newTokenStudio }) {
+    waTemplate = usePage().props.storeProfile?.wa_templates?.gallery || null;
     const [showStudios, setShowStudios] = useState(!!newToken || studios.length === 0);
     const [moreStudio, setMoreStudio] = useState(false); // ringkasan "Per studio" dipendekkan; "Tampilkan lebih banyak" membukanya
     const [moreProduct, setMoreProduct] = useState(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Head, Link, useForm, usePage } from "@inertiajs/react";
+import { fillWaTemplate } from "@/Utils/waTemplate";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import {
     IconArrowLeft,
@@ -42,9 +43,16 @@ export default function ReceivableShow({ receivable, bankAccounts = [] }) {
         if (flash?.error) toast.error(flash.error);
     }, [flash]);
 
-    const shareText = `Invoice ${receivable.invoice} - Total ${formatCurrency(
-        receivable.total
-    )} - Sisa ${formatCurrency(receivable.remaining)}`;
+    // Isi pesan dari Pengaturan > Sapaan WhatsApp
+    const shareText = fillWaTemplate(
+        storeProfile?.wa_templates?.receivable_share || "Invoice {invoice} - Total {total} - Sisa {sisa}",
+        {
+            invoice: receivable.invoice,
+            total: formatCurrency(receivable.total),
+            sisa: formatCurrency(receivable.remaining),
+            jatuh_tempo: receivable.due_date ? new Date(receivable.due_date).toLocaleDateString("id-ID") : "-",
+        }
+    );
 
     const formatDate = (value) => {
         if (!value) return "-";

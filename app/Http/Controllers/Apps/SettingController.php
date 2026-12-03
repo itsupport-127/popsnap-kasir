@@ -168,6 +168,35 @@ class SettingController extends Controller
         return back()->with('success', 'Pengaturan printer disimpan');
     }
 
+    public function waGreeting()
+    {
+        return Inertia::render('Dashboard/Settings/WaGreeting', [
+            'groups' => \App\Support\WaTemplates::groups(),
+            'templates' => \App\Support\WaTemplates::all(),
+        ]);
+    }
+
+    public function updateWaGreeting(Request $request)
+    {
+        $items = \App\Support\WaTemplates::items();
+        $v = $request->validate(['templates' => ['required', 'array'], 'templates.*' => ['nullable', 'string', 'max:1500']]);
+        $errors = [];
+        foreach ($items as $name => $item) {
+            $t = trim((string) ($v['templates'][$name] ?? ''));
+            if ($t !== '' && ! empty($item['required']) && ! str_contains($t, '{'.$item['required'].'}')) {
+                $errors["templates.$name"] = '"'.$item['label'].'" harus memuat {'.$item['required'].'}, kalau tidak penerima tidak mendapat link-nya.';
+            }
+        }
+        if ($errors) {
+            return back()->withErrors($errors);
+        }
+        foreach ($items as $name => $item) {
+            \App\Models\Setting::set(\App\Support\WaTemplates::KEY_PREFIX.$name, trim((string) ($v['templates'][$name] ?? '')), 'Template WhatsApp: '.$item['label']);
+        }
+
+        return back()->with('success', 'Sapaan WhatsApp disimpan.');
+    }
+
     public function loyalty()
     {
         return Inertia::render('Dashboard/Settings/Loyalty', [

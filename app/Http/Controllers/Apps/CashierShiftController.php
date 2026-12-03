@@ -71,6 +71,7 @@ class CashierShiftController extends Controller
             'cashierShift' => $this->transformShift($cashierShift),
             'itemRecap' => $this->cashierShiftService->calculateItemRecap($cashierShift),
             'photoboxRecap' => $this->cashierShiftService->calculatePhotoboxRecap($cashierShift, true, true),
+            'photoboxDetail' => $this->cashierShiftService->calculatePhotoboxDetail($cashierShift),
             'photoboxVoucherCodes' => $this->cashierShiftService->calculatePhotoboxExtras($cashierShift, true, false)['voucher'],
             'canForceClose' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-force-close'),
             'canSendReportEmail' => $request->user()->isSuperAdmin() || $request->user()->can('cashier-shifts-close'),
@@ -336,6 +337,7 @@ class CashierShiftController extends Controller
             'note' => $m['note'],
             'extras' => $m['photobox_extras'],
             'photobox_recap' => $m['photobox_recap'],
+            'photobox_detail' => $m['photobox_detail'],
         ];
     }
 }

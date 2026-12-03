@@ -527,6 +527,74 @@ class StoreScheduleTest extends TestCase
         $this->assertTrue($row->report_include_test);
     }
 
+    public function test_detail_lists_every_transaction_in_email_and_shift_page_without_touching_totals(): void
+    {
+        $store = $this->store('Toko CCM');
+        $this->schedule($store); // opsi voucher/test email MATI: rincian tetap tampil
+        $studio = new \App\Models\PhotoboxStudio(['name' => 'Studio CCM Music', 'is_active' => true, 'token_hash' => bin2hex(random_bytes(32)), 'store_id' => $store->id]);
+        $studio->save();
+        $u = User::factory()->create(['name' => 'ccm']);
+        $u->assignRole(Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']));
+        $u->givePermissionTo(Permission::firstOrCreate(['name' => 'cashier-shifts-access', 'guard_name' => 'web']));
+        $shift = $this->openShiftAt($u, $store, '09:00');
+        $mk = fn ($no, $amt, $status, $test, $v, $time, $paid = true) => (new \App\Models\PhotoboxTransaction([
+            'order_no' => $no, 'studio_id' => $studio->id, 'mode' => 'photo', 'method' => $v ? 'voucher' : 'qris', 'amount' => $amt, 'status' => $status,
+            'is_test' => $test, 'voucher_code' => $v, 'paid_at' => $paid ? $this->at($time) : null, 'booth_created_at' => $this->at($time),
+        ]))->save();
+        $mk('PB-D-01', 35000, 'paid', false, null, '10:00');
+        $mk('PB-D-02', 0, 'paid', false, 'VCH1', '10:30');
+        $mk('PB-D-03', 35000, 'paid', true, null, '11:00');
+        $mk('PB-D-04', 35000, 'pending', false, null, '11:30', false);
+        $mk('PB-D-05', 35000, 'expired', false, null, '12:00', false);
+        $mk('PB-D-06', 35000, 'failed', false, null, '12:30', false);
+        $mk('PB-D-07', 35000, 'paid', false, null, '05:00', true); // sebelum shift dibuka: tidak ikut
+        Carbon::setTestNow($this->at('22:15'));
+        app(CashierShiftService::class)->closeShift($shift->fresh(), $u, 0, null);
+
+        $d = app(CashierShiftService::class)->calculatePhotoboxDetail($shift->fresh());
+        $this->assertSame(['PB-D-01', 'PB-D-02', 'PB-D-03', 'PB-D-04', 'PB-D-05', 'PB-D-06'], array_column($d['rows'], 'order_no'));
+        $this->assertSame(['qris', 'voucher', 'test', 'qris', 'qris', 'qris'], array_column($d['rows'], 'kind'));
+        $this->assertSame(['paid', 'paid', 'paid', 'pending', 'expired', 'failed'], array_column($d['rows'], 'status'));
+        $this->assertSame(['all' => 6, 'paid' => 1, 'voucher' => 1, 'test' => 1, 'unpaid' => 3], $d['counts']);
+
+        $m = new CashierShiftClosingReportMail($shift->fresh());
+        $html = $m->render();
+        foreach (['Rincian semua transaksi photobox', 'PB-D-04', 'Menunggu', 'Kedaluwarsa', 'Gagal', 'VCH1', 'TEST'] as $needle) {
+            $this->assertStringContainsString($needle, $html);
+        }
+        $this->assertSame(35000, $m->summary['total']); // rincian tidak mengubah total
+
+        $this->actingAs($u)->get(route('cashier-shifts.show', $shift))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('photoboxDetail.counts.all', 6)->where('photoboxDetail.rows.3.status', 'pending'));
+    }
+
+    public function test_gallery_brand_name_follows_link_subdomain(): void
+    {
+        config(['services.popsnap_gallery.url' => 'https://galeri.contoh.id']);
+        $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName('https://galeri.contoh.id/s/ABCDEFGHJK'));
+        $this->assertSame('Papyrus', \App\Services\GalleryStatus::brandName('https://papyrus.galeri.contoh.id/s/ABCDEFGHJK'));
+        $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName(null));
+        $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName('https://lain.example.com/s/x'));
+    }
+
+    public function test_wa_templates_default_save_require_link_and_feed_crm(): void
+    {
+        $defaults = \App\Support\WaTemplates::defaults();
+        $this->assertSame($defaults, \App\Support\WaTemplates::all());
+        $this->assertSame(['gallery', 'customer', 'history_invoice', 'receivable_share', 'crm_invoice', 'crm_receivable_share', 'crm_receivable_reminder', 'crm_inactive'], array_keys($defaults));
+        $u = User::factory()->create();
+        $u->givePermissionTo(Permission::firstOrCreate(['name' => 'dashboard-access', 'guard_name' => 'web']));
+        $this->actingAs($u)->get(route('settings.wa-greeting'))->assertOk();
+        $this->actingAs($u)->post(route('settings.wa-greeting.update'), ['templates' => ['gallery' => 'Halo {nama}, tanpa link']])->assertSessionHasErrors('templates.gallery');
+        $this->actingAs($u)->post(route('settings.wa-greeting.update'), ['templates' => ['gallery' => 'Halo {nama} dari {brand}: {link}', 'crm_inactive' => 'Kangen {nama}!', 'customer' => '']])->assertSessionHasNoErrors();
+        $all = \App\Support\WaTemplates::all();
+        $this->assertSame('Halo {nama} dari {brand}: {link}', $all['gallery']);
+        $this->assertSame('Kangen {nama}!', $all['crm_inactive']);
+        $this->assertSame($defaults['customer'], $all['customer']); // kosong = bawaan
+        $this->assertSame('Kangen Budi!', \App\Support\WaTemplates::fill($all['crm_inactive'], ['nama' => 'Budi']));
+        $this->assertSame('Sisa {x} Rp 5', \App\Support\WaTemplates::fill('Sisa {x} {sisa}', ['sisa' => 'Rp 5'])); // variabel tak dikenal dibiarkan
+    }
+
     public function test_command_runs_and_dry_run_changes_nothing(): void
     {
         $store = $this->store();

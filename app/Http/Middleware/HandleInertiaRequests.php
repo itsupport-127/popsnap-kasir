@@ -142,6 +142,7 @@ class HandleInertiaRequests extends Middleware
     {
         $profile = ['name' => 'Toko Anda', 'logo' => null, 'address' => '', 'phone' => '', 'email' => '', 'website' => '', 'city' => ''];
 
+        $profile['wa_templates'] = \App\Support\WaTemplates::defaults();
         if (! Schema::hasTable('settings')) {
             return $profile;
         }
@@ -163,6 +164,7 @@ class HandleInertiaRequests extends Middleware
             'email' => $v['store_email'] ?? '',
             'website' => $v['store_website'] ?? '',
             'city' => $v['store_city'] ?? '',
+            'wa_templates' => \App\Support\WaTemplates::all(),
         ];
     }
 }

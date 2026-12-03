@@ -192,6 +192,42 @@
                             @elseif (array_key_exists('voucher', $pbExtra) && $pbExtra['voucher'] !== null)
                             <div style="margin-top:16px;"><p style="margin:0;font-size:12px;color:#94a3b8;">Voucher / gratis: tidak ada pada shift ini.</p></div>
                             @endif
+
+                            @php
+                                $pbDetail = $summary['photobox_detail'] ?? ['rows' => [], 'counts' => []];
+                                $dCount = $pbDetail['counts'] ?? [];
+                                $dKind = ['qris' => ['QRIS', '#0f172a'], 'voucher' => ['Voucher', '#7c3aed'], 'test' => ['TEST', '#b45309']];
+                                $dStatus = ['paid' => ['Lunas', '#047857'], 'pending' => ['Menunggu', '#b45309'], 'expired' => ['Kedaluwarsa', '#64748b'], 'failed' => ['Gagal', '#be123c'], 'refunded' => ['Refund', '#7c3aed']];
+                            @endphp
+                            <div style="margin-top:16px;">
+                                <p style="margin:0 0 6px;font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.05em;">Rincian semua transaksi photobox</p>
+                                @if (empty($pbDetail['rows']))
+                                    <p style="margin:0;font-size:12px;color:#94a3b8;">Tidak ada transaksi photobox pada shift ini.</p>
+                                @else
+                                    <p style="margin:0 0 6px;font-size:11px;color:#94a3b8;">{{ $dCount['all'] ?? 0 }} transaksi: {{ $dCount['paid'] ?? 0 }} lunas, {{ $dCount['voucher'] ?? 0 }} voucher, {{ $dCount['test'] ?? 0 }} test, {{ $dCount['unpaid'] ?? 0 }} belum lunas. Hanya untuk dilihat; tidak masuk total penjualan di atas kecuali yang lunas bernominal.</p>
+                                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:12px;border:1px solid #e2e8f0;border-radius:10px;">
+                                        <tr style="background-color:#f8fafc;color:#64748b;">
+                                            <td style="padding:6px 8px;">Jam</td>
+                                            <td style="padding:6px 8px;">No. transaksi</td>
+                                            <td style="padding:6px 8px;">Studio</td>
+                                            <td style="padding:6px 8px;">Jenis</td>
+                                            <td style="padding:6px 8px;text-align:right;">Nominal</td>
+                                            <td style="padding:6px 8px;">Status</td>
+                                        </tr>
+                                        @foreach ($pbDetail['rows'] as $dr)
+                                            @php $k = $dKind[$dr['kind']] ?? ['-', '#0f172a']; $st = $dStatus[$dr['status']] ?? [$dr['status'], '#64748b']; @endphp
+                                            <tr>
+                                                <td style="padding:5px 8px;color:#475569;border-top:1px solid #f1f5f9;white-space:nowrap;">{{ $dr['time'] }}</td>
+                                                <td style="padding:5px 8px;color:#334155;border-top:1px solid #f1f5f9;">{{ $dr['order_no'] }}</td>
+                                                <td style="padding:5px 8px;color:#334155;border-top:1px solid #f1f5f9;">{{ $dr['studio'] }}@if (($dr['mode'] ?? '') === 'addprint') <span style="color:#94a3b8;">(add print)</span>@endif</td>
+                                                <td style="padding:5px 8px;font-weight:600;color:{{ $k[1] }};border-top:1px solid #f1f5f9;">{{ $k[0] }}@if (! empty($dr['voucher_code'])) <span style="font-weight:400;color:#64748b;">{{ $dr['voucher_code'] }}</span>@endif</td>
+                                                <td style="padding:5px 8px;text-align:right;color:#0f172a;border-top:1px solid #f1f5f9;white-space:nowrap;">{{ $dr['amount'] > 0 ? $rp($dr['amount']) : '-' }}</td>
+                                                <td style="padding:5px 8px;font-weight:600;color:{{ $st[1] }};border-top:1px solid #f1f5f9;">{{ $st[0] }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </table>
+                                @endif
+                            </div>
                             @endif
 
                             @if ($showStore)

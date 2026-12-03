@@ -16,6 +16,7 @@ import {
     IconFileDescription,
     IconFolder,
     IconGift,
+    IconBrandWhatsapp,
     IconPrinter,
     IconLayout2,
     IconBuildingStore,
@@ -370,6 +371,13 @@ export default function Menu() {
                     href: route("settings.loyalty"),
                     active: url === "/dashboard/settings/loyalty",
                     icon: <IconGift size={20} strokeWidth={1.5} />,
+                    permissions: hasAnyPermission(["dashboard-access"]),
+                },
+                {
+                    title: "Sapaan WhatsApp",
+                    href: route("settings.wa-greeting"),
+                    active: url === "/dashboard/settings/wa-greeting",
+                    icon: <IconBrandWhatsapp size={20} strokeWidth={1.5} />,
                     permissions: hasAnyPermission(["dashboard-access"]),
                 },
                 {

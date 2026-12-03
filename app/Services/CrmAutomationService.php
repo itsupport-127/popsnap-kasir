@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\WaTemplates;
 use App\Models\Customer;
 use App\Models\CustomerCampaign;
 use App\Models\CustomerCampaignLog;
@@ -203,6 +204,11 @@ class CrmAutomationService
             ]
         );
 
+        $invoiceMsg = WaTemplates::fill(WaTemplates::get('crm_invoice'), [
+            'invoice' => $transaction->invoice,
+            'link' => route('transactions.public', $transaction->invoice, true),
+        ]);
+
         $campaign->logs()->updateOrCreate(
             [
                 'transaction_id' => $transaction->id,
@@ -212,8 +218,8 @@ class CrmAutomationService
                 'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
                 'status' => CustomerCampaignLog::STATUS_READY_TO_SEND,
                 'payload' => [
-                    'message' => 'Invoice '.$transaction->invoice.': '.route('transactions.public', $transaction->invoice, true),
-                    'whatsapp_url' => 'https://wa.me/?text='.urlencode('Invoice '.$transaction->invoice.': '.route('transactions.public', $transaction->invoice, true)),
+                    'message' => $invoiceMsg,
+                    'whatsapp_url' => 'https://wa.me/?text='.urlencode($invoiceMsg),
                     'invoice' => $transaction->invoice,
                 ],
             ]
@@ -243,12 +249,7 @@ class CrmAutomationService
             ]
         );
 
-        $shareText = sprintf(
-            'Pengingat piutang %s. Sisa tagihan Rp %s. Jatuh tempo: %s',
-            $receivable->invoice,
-            number_format($receivable->remaining, 0, ',', '.'),
-            optional($receivable->due_date)?->format('d/m/Y') ?? '-'
-        );
+        $shareText = WaTemplates::fill(WaTemplates::get('crm_receivable_share'), $this->receivableVars($receivable));
 
         $campaign->logs()->updateOrCreate(
             [
@@ -373,8 +374,9 @@ class CrmAutomationService
                 })
                 ->get();
 
+            $inactiveTpl = WaTemplates::get('crm_inactive');
             foreach ($customers as $customer) {
-                $message = 'Halo '.$customer->name.', kami merindukan kunjungan Anda. Yuk belanja lagi hari ini.';
+                $message = WaTemplates::fill($inactiveTpl, ['nama' => $customer->name]);
 
                 $campaign->logs()->create([
                     'customer_id' => $customer->id,
@@ -398,16 +400,22 @@ class CrmAutomationService
         }
     }
 
+    /** @return array<string,string> variabel template WhatsApp untuk satu piutang */
+    private function receivableVars(Receivable $receivable): array
+    {
+        return [
+            'invoice' => (string) $receivable->invoice,
+            'total' => 'Rp '.number_format((float) $receivable->total, 0, ',', '.'),
+            'sisa' => 'Rp '.number_format((float) $receivable->remaining, 0, ',', '.'),
+            'jatuh_tempo' => optional($receivable->due_date)?->format('d/m/Y') ?? '-',
+        ];
+    }
+
     private function fillReceivableReminderLogs(CustomerCampaign $campaign, Collection $receivables, string $reason): void
     {
+        $reminderTpl = WaTemplates::get('crm_receivable_reminder');
         foreach ($receivables as $receivable) {
-            $message = sprintf(
-                'Pengingat %s untuk invoice %s. Sisa tagihan Rp %s. Jatuh tempo %s.',
-                $reason,
-                $receivable->invoice,
-                number_format($receivable->remaining, 0, ',', '.'),
-                optional($receivable->due_date)?->format('d/m/Y') ?? '-'
-            );
+            $message = WaTemplates::fill($reminderTpl, $this->receivableVars($receivable) + ['alasan' => $reason]);
 
             $campaign->logs()->create([
                 'customer_id' => $receivable->customer_id,

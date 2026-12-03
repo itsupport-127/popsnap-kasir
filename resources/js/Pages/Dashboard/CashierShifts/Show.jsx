@@ -218,6 +218,51 @@ function PhotoboxRecapTable({ recap }) {
     );
 }
 
+const DETAIL_KIND = { qris: ["QRIS", "bg-slate-100 text-slate-700"], voucher: ["Voucher", "bg-violet-100 text-violet-700"], test: ["TEST", "bg-amber-100 text-amber-700"] };
+const DETAIL_STATUS = { paid: ["Lunas", "bg-emerald-100 text-emerald-700"], pending: ["Menunggu", "bg-amber-100 text-amber-700"], expired: ["Kedaluwarsa", "bg-slate-200 text-slate-600"], failed: ["Gagal", "bg-rose-100 text-rose-700"], refunded: ["Refund", "bg-violet-100 text-violet-700"] };
+
+// Rincian SEMUA transaksi photobox di shift ini (lunas, voucher, test, menunggu / kedaluwarsa / gagal). Hanya untuk dilacak.
+function PhotoboxDetailTable({ detail, compact = false }) {
+    const [f, setF] = useState("all");
+    const rows = detail?.rows ?? [];
+    const c = detail?.counts ?? {};
+    if (rows.length === 0) return <p className="text-sm text-slate-400">Tidak ada transaksi photobox pada shift ini.</p>;
+    const match = (r) => f === "all" || (f === "unpaid" ? r.status !== "paid" : r.status === "paid" && (f === "paid" ? r.kind === "qris" : r.kind === f));
+    const shown = rows.filter(match);
+    const chips = [["all", `Semua (${c.all ?? rows.length})`], ["paid", `QRIS lunas (${c.paid ?? 0})`], ["voucher", `Voucher (${c.voucher ?? 0})`], ["test", `Test (${c.test ?? 0})`], ["unpaid", `Belum lunas (${c.unpaid ?? 0})`]];
+    return (
+        <div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+                {chips.map(([k, l]) => (
+                    <button key={k} type="button" onClick={() => setF(k)} className={`rounded-full border px-3 py-1 text-xs ${f === k ? "border-primary-500 bg-primary-50 font-semibold text-primary-700 dark:bg-primary-900/30" : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"}`}>{l}</button>
+                ))}
+            </div>
+            <div className={`overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700 ${compact ? "max-h-64 overflow-y-auto" : ""}`}>
+                <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 dark:bg-slate-800/60">
+                        <tr><th className="px-3 py-2">Jam</th><th className="px-3 py-2">No. transaksi</th><th className="px-3 py-2">Studio</th><th className="px-3 py-2">Jenis</th><th className="px-3 py-2 text-right">Nominal</th><th className="px-3 py-2">Status</th></tr>
+                    </thead>
+                    <tbody>
+                        {shown.map((r, i) => {
+                            const k = DETAIL_KIND[r.kind] || DETAIL_KIND.qris, st = DETAIL_STATUS[r.status] || ["" + r.status, "bg-slate-100 text-slate-600"];
+                            return (
+                                <tr key={`${r.order_no}-${i}`} className="border-t border-slate-100 dark:border-slate-800">
+                                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.time}</td>
+                                    <td className="px-3 py-1.5 font-mono">{r.order_no}</td>
+                                    <td className="px-3 py-1.5">{r.studio}{r.mode === "addprint" && <span className="text-slate-400"> (add print)</span>}</td>
+                                    <td className="px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 font-semibold ${k[1]}`}>{k[0]}</span>{r.voucher_code && <span className="ml-1 font-mono text-slate-500">{r.voucher_code}</span>}</td>
+                                    <td className="whitespace-nowrap px-3 py-1.5 text-right">{r.amount > 0 ? formatCurrency(r.amount) : "-"}</td>
+                                    <td className="px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 font-semibold ${st[1]}`}>{st[0]}</span></td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subject, dateLabel, storeLabel, cashierName, closedAt, shiftId, preview }) {
     if (!open) return null;
     // Sama dengan email yang terkirim: isi mengikuti pilihan "Isi laporan email" toko (kasir manual / photobox / keduanya).
@@ -287,6 +332,12 @@ function PreviewModal({ open, onClose, summary, recap, photoboxRecap, note, subj
                                 </div>
                             )}
 
+                            {showPhotobox && preview?.photobox_detail && (
+                                <div className="mt-4">
+                                    <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Rincian semua transaksi photobox</p>
+                                    <PhotoboxDetailTable detail={preview.photobox_detail} compact />
+                                </div>
+                            )}
                             {showPhotobox && preview?.extras?.voucher && (
                                 <div className="mt-4">
                                     <p className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Voucher dipakai · per kode</p>
@@ -337,6 +388,7 @@ export default function Show({
     itemRecap = null,
     photoboxRecap = null,
     photoboxVoucherCodes = null,
+    photoboxDetail = null,
     canForceClose = false,
     canSendReportEmail = false,
     reportRecipients = [],
@@ -883,6 +935,14 @@ export default function Show({
                             </div>
                         </div>
                     )}
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Rincian semua transaksi photobox</h2>
+                    <p className="mb-4 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Urut waktu: QRIS, voucher, test, dan percobaan yang menunggu / kedaluwarsa / gagal. Hanya untuk dilacak; angka total penjualan tetap hanya dari QRIS yang lunas. Daftar ini ikut tampil di email tutup shift.
+                    </p>
+                    <PhotoboxDetailTable detail={photoboxDetail} />
                 </div>
             </div>
         </>

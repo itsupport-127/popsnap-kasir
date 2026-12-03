@@ -48,6 +48,25 @@ class GalleryStatus
     }
 
     /**
+     * Nama brand untuk sapaan WhatsApp, diambil dari alamat link galeri: papyrus.galeri.contoh.id -> "Papyrus";
+     * alamat utama galeri (tanpa subdomain brand) -> "Popsnap".
+     */
+    public static function brandName(?string $url): string
+    {
+        $base = self::baseUrl();
+        $host = strtolower((string) parse_url((string) $url, PHP_URL_HOST));
+        $baseHost = $base ? strtolower((string) parse_url($base, PHP_URL_HOST)) : '';
+        if ($host !== '' && $baseHost !== '' && $host !== $baseHost && str_ends_with($host, '.'.$baseHost)) {
+            $slug = explode('.', substr($host, 0, -strlen('.'.$baseHost)))[0] ?? '';
+            if ($slug !== '' && $slug !== 'www') {
+                return ucwords(str_replace(['-', '_'], ' ', $slug));
+            }
+        }
+
+        return 'Popsnap';
+    }
+
+    /**
      * @param  array<int,string>  $tokens
      * @return array<string,array{exists:bool,files:int,expired:bool,social:?int}>
      */

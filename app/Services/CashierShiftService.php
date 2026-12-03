@@ -297,7 +297,7 @@ class CashierShiftService
      *   3. setingkat: yang dibuka paling awal menang (seri: id terkecil), supaya tidak dobel.
      * Shift lupa-tutup tidak ikut mengklaim di luar batas durasi wajar (MAX_SHIFT_HOURS).
      */
-    private function ownedPhotoboxQuery(CashierShift $shift, bool $real = true)
+    private function ownedPhotoboxQuery(CashierShift $shift, bool $real = true, bool $all = false)
     {
         [$start, $end] = $this->shiftWindow($shift);
         $studioIds = $shift->studioIds();
@@ -306,10 +306,14 @@ class CashierShiftService
         $rank = $studioIds !== [] ? 0 : ($storeId !== null ? 1 : 2);
         $hasPivot = Schema::hasTable('cashier_shift_studios');
 
-        $query = PhotoboxTransaction::query()
-            ->where('photobox_transactions.is_test', ! $real)
-            ->where('status', 'paid')
-            ->whereBetween('paid_at', [$start, $end]);
+        // $all = semua percobaan (lunas, menunggu, kedaluwarsa, gagal, refund; voucher; test): waktunya memakai
+        // paid_at kalau ada, kalau belum bayar memakai waktu dibuat di booth / kasir.
+        $t = $all ? 'COALESCE(photobox_transactions.paid_at, photobox_transactions.booth_created_at, photobox_transactions.created_at)' : 'photobox_transactions.paid_at';
+        $query = PhotoboxTransaction::query();
+        if (! $all) {
+            $query->where('photobox_transactions.is_test', ! $real)->where('status', 'paid');
+        }
+        $query->whereRaw("$t BETWEEN ? AND ?", [$start, $end]);
 
         if ($rank === 0) {
             $query->whereIn('studio_id', $studioIds);
@@ -317,13 +321,13 @@ class CashierShiftService
             $query->whereIn('studio_id', fn ($q) => $q->select('id')->from('photobox_studios')->where('store_id', $storeId));
         }
 
-        return $query->whereNotExists(function ($q) use ($shift, $start, $rank, $hasPivot, $ready) {
+        return $query->whereNotExists(function ($q) use ($shift, $start, $rank, $hasPivot, $ready, $t) {
             $q->select(DB::raw(1))->from('cashier_shifts as other')
                 ->where('other.id', '!=', $shift->id)
-                ->whereColumn('other.opened_at', '<=', 'photobox_transactions.paid_at')
+                ->whereRaw("other.opened_at <= $t")
                 // shift lain hanya "mengklaim" transaksi dalam batas durasi wajar sejak dibuka (shift lupa-tutup tidak ikut)
                 ->where('other.opened_at', '>=', $start->copy()->subHours(self::MAX_SHIFT_HOURS))
-                ->where(fn ($w) => $w->whereNull('other.closed_at')->orWhereColumn('other.closed_at', '>=', 'photobox_transactions.paid_at'));
+                ->where(fn ($w) => $w->whereNull('other.closed_at')->orWhereRaw("other.closed_at >= $t"));
 
             $earlierSql = '(other.opened_at < ? OR (other.opened_at = ? AND other.id < ?))';
             $earlierBind = [$shift->opened_at, $shift->opened_at, $shift->id];
@@ -513,6 +517,66 @@ class CashierShiftService
         }
 
         return $out;
+    }
+
+    /**
+     * Rincian SEMUA transaksi photobox milik shift ini, urut waktu: lunas, voucher, test, serta percobaan
+     * yang menunggu / kedaluwarsa / gagal / refund. Hanya untuk dibaca (tracking); tidak masuk total mana pun.
+     *
+     * @return array{rows: array<int,array<string,mixed>>, counts: array<string,int>}
+     */
+    public function calculatePhotoboxDetail(CashierShift $shift): array
+    {
+        $empty = ['rows' => [], 'counts' => ['all' => 0, 'paid' => 0, 'voucher' => 0, 'test' => 0, 'unpaid' => 0]];
+        if (! Schema::hasTable('photobox_transactions') || ! $shift->opened_at) {
+            return $empty;
+        }
+        $ready = $this->storeSchemaReady();
+        $t = 'COALESCE(photobox_transactions.paid_at, photobox_transactions.booth_created_at, photobox_transactions.created_at)';
+        $recs = $this->ownedPhotoboxQuery($shift, true, true)
+            ->leftJoin('photobox_studios', 'photobox_studios.id', '=', 'photobox_transactions.studio_id')
+            ->select(
+                'photobox_transactions.order_no', 'photobox_transactions.method', 'photobox_transactions.mode', 'photobox_transactions.amount',
+                'photobox_transactions.status', 'photobox_transactions.is_test', 'photobox_transactions.voucher_code',
+                'photobox_transactions.template_name',
+                DB::raw("COALESCE(photobox_studios.name, 'Tanpa studio') as studio"),
+                DB::raw("$t as at")
+            )
+            ->orderByRaw("$t asc")->orderBy('photobox_transactions.id')
+            ->limit(2000)->get();
+
+        $counts = $empty['counts'];
+        $rows = [];
+        foreach ($recs as $r) {
+            $status = (string) $r->status;
+            $test = (bool) $r->is_test;
+            $free = (int) $r->amount <= 0 || in_array($r->method, ['voucher', 'free'], true);
+            $kind = $test ? 'test' : ($free ? 'voucher' : 'qris');
+            $counts['all']++;
+            if ($status !== 'paid') {
+                $counts['unpaid']++;
+            } elseif ($test) {
+                $counts['test']++;
+            } elseif ($free) {
+                $counts['voucher']++;
+            } else {
+                $counts['paid']++;
+            }
+            $rows[] = [
+                'time' => $r->at ? \Illuminate\Support\Carbon::parse($r->at)->format('H:i') : '-',
+                'order_no' => $r->order_no,
+                'studio' => $r->studio,
+                'kind' => $kind,
+                'method' => $r->method,
+                'mode' => $r->mode,
+                'package' => $r->template_name,
+                'voucher_code' => $r->voucher_code,
+                'amount' => (int) $r->amount,
+                'status' => $status,
+            ];
+        }
+
+        return ['rows' => $rows, 'counts' => $counts];
     }
 
     /**
