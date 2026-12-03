@@ -33,13 +33,14 @@ function waUrl(noTelp) {
 }
 
 let waTemplate = null;
+let waBrand = null;
 // Buat URL WA dengan greeting otomatis + nama pelanggan
 function waGreetingUrl(noTelp, name) {
     const base = waUrl(noTelp);
     if (!base) return null;
     const firstName = name ? name.split(" ")[0] : "kak";
     // Isi pesan dari Pengaturan > Sapaan WhatsApp (diisi komponen halaman)
-    const message = fillWaTemplate(waTemplate || "Hii {nama}! Thanks for stopping by {brand}! Here's your photobox soft file Hope you had tons of fun, come again soon", { nama: firstName, brand: "Popsnap" });
+    const message = fillWaTemplate(waTemplate || "Hii {nama}! Thanks for stopping by {brand}! Here's your photobox soft file Hope you had tons of fun, come again soon", { nama: firstName, brand: waBrand || "Popsnap" });
     return base + "?text=" + encodeURIComponent(message);
 }
 
@@ -147,6 +148,7 @@ function CustomerCard({ customer, canUpdate, canDelete }) {
 
 export default function Index({ customers, filters = {} }) {
     waTemplate = usePage().props.storeProfile?.wa_templates?.customer || null;
+    waBrand = usePage().props.storeProfile?.wa_brand || null;
     const { can } = useAuthorization();
     const [viewMode, setViewMode] = useState("grid");
     const [showFilter, setShowFilter] = useState(false);

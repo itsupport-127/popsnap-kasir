@@ -173,13 +173,20 @@ class SettingController extends Controller
         return Inertia::render('Dashboard/Settings/WaGreeting', [
             'groups' => \App\Support\WaTemplates::groups(),
             'templates' => \App\Support\WaTemplates::all(),
+            'brands' => \App\Support\WaTemplates::brands(),
         ]);
     }
 
     public function updateWaGreeting(Request $request)
     {
         $items = \App\Support\WaTemplates::items();
-        $v = $request->validate(['templates' => ['required', 'array'], 'templates.*' => ['nullable', 'string', 'max:1500']]);
+        $v = $request->validate([
+            'templates' => ['required', 'array'], 'templates.*' => ['nullable', 'string', 'max:1500'],
+            'brand_default' => ['nullable', 'string', 'max:60'],
+            'brand_map' => ['nullable', 'array', 'max:30'],
+            'brand_map.*.slug' => ['nullable', 'string', 'max:60', 'regex:/^[A-Za-z0-9_-]*$/'],
+            'brand_map.*.name' => ['nullable', 'string', 'max:60'],
+        ]);
         $errors = [];
         foreach ($items as $name => $item) {
             $t = trim((string) ($v['templates'][$name] ?? ''));
@@ -190,6 +197,15 @@ class SettingController extends Controller
         if ($errors) {
             return back()->withErrors($errors);
         }
+        $map = [];
+        foreach ((array) ($v['brand_map'] ?? []) as $row) {
+            $slug = strtolower(trim((string) ($row['slug'] ?? '')));
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($slug !== '' && $name !== '') {
+                $map[$slug] = $name;
+            }
+        }
+        \App\Models\Setting::set('wa_brands', json_encode(['default' => trim((string) ($v['brand_default'] ?? '')), 'map' => $map]), 'Nama brand untuk pesan WhatsApp');
         foreach ($items as $name => $item) {
             \App\Models\Setting::set(\App\Support\WaTemplates::KEY_PREFIX.$name, trim((string) ($v['templates'][$name] ?? '')), 'Template WhatsApp: '.$item['label']);
         }

@@ -53,17 +53,18 @@ class GalleryStatus
      */
     public static function brandName(?string $url): string
     {
+        $brands = \App\Support\WaTemplates::brands(); // nama bisa diubah di Pengaturan > Sapaan WhatsApp
         $base = self::baseUrl();
         $host = strtolower((string) parse_url((string) $url, PHP_URL_HOST));
         $baseHost = $base ? strtolower((string) parse_url($base, PHP_URL_HOST)) : '';
         if ($host !== '' && $baseHost !== '' && $host !== $baseHost && str_ends_with($host, '.'.$baseHost)) {
             $slug = explode('.', substr($host, 0, -strlen('.'.$baseHost)))[0] ?? '';
             if ($slug !== '' && $slug !== 'www') {
-                return ucwords(str_replace(['-', '_'], ' ', $slug));
+                return $brands['map'][$slug] ?? ucwords(str_replace(['-', '_'], ' ', $slug));
             }
         }
 
-        return 'Popsnap';
+        return $brands['default'];
     }
 
     /**

@@ -143,6 +143,7 @@ class HandleInertiaRequests extends Middleware
         $profile = ['name' => 'Toko Anda', 'logo' => null, 'address' => '', 'phone' => '', 'email' => '', 'website' => '', 'city' => ''];
 
         $profile['wa_templates'] = \App\Support\WaTemplates::defaults();
+        $profile['wa_brand'] = 'Popsnap';
         if (! Schema::hasTable('settings')) {
             return $profile;
         }
@@ -165,6 +166,7 @@ class HandleInertiaRequests extends Middleware
             'website' => $v['store_website'] ?? '',
             'city' => $v['store_city'] ?? '',
             'wa_templates' => \App\Support\WaTemplates::all(),
+            'wa_brand' => \App\Support\WaTemplates::brands()['default'],
         ];
     }
 }

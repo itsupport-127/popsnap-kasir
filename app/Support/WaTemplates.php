@@ -84,6 +84,26 @@ class WaTemplates
         return $out;
     }
 
+    /** Nama brand untuk {brand}: nama utama (domain galeri utama) + nama per subdomain brand galeri, mis. papyrus => "Papyrus Studio". */
+    public static function brands(): array
+    {
+        $out = ['default' => 'Popsnap', 'map' => []];
+        if (Schema::hasTable('settings')) {
+            $raw = Setting::query()->where('key', 'wa_brands')->value('value');
+            $j = json_decode((string) $raw, true);
+            if (is_array($j)) {
+                $out['default'] = trim((string) ($j['default'] ?? '')) ?: 'Popsnap';
+                foreach ((array) ($j['map'] ?? []) as $slug => $name) {
+                    if (trim((string) $name) !== '') {
+                        $out['map'][strtolower((string) $slug)] = trim((string) $name);
+                    }
+                }
+            }
+        }
+
+        return $out;
+    }
+
     public static function get(string $name): string
     {
         return self::all()[$name] ?? (self::defaults()[$name] ?? '');

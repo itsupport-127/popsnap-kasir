@@ -574,6 +574,11 @@ class StoreScheduleTest extends TestCase
         $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName('https://galeri.contoh.id/s/ABCDEFGHJK'));
         $this->assertSame('Papyrus', \App\Services\GalleryStatus::brandName('https://papyrus.galeri.contoh.id/s/ABCDEFGHJK'));
         $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName(null));
+        \App\Models\Setting::set('wa_brands', json_encode(['default' => 'POPSNAP Studio', 'map' => ['papyrus' => 'Papyrus Photobox']]), 'x');
+        $this->assertSame('Papyrus Photobox', \App\Services\GalleryStatus::brandName('https://papyrus.galeri.contoh.id/s/ABCDEFGHJK'));
+        $this->assertSame('POPSNAP Studio', \App\Services\GalleryStatus::brandName('https://galeri.contoh.id/s/ABCDEFGHJK'));
+        $this->assertSame('Lain Brand', \App\Services\GalleryStatus::brandName('https://lain-brand.galeri.contoh.id/s/ABCDEFGHJK'));
+        \App\Models\Setting::set('wa_brands', json_encode(['default' => '', 'map' => []]), 'x');
         $this->assertSame('Popsnap', \App\Services\GalleryStatus::brandName('https://lain.example.com/s/x'));
     }
 
@@ -586,11 +591,12 @@ class StoreScheduleTest extends TestCase
         $u->givePermissionTo(Permission::firstOrCreate(['name' => 'dashboard-access', 'guard_name' => 'web']));
         $this->actingAs($u)->get(route('settings.wa-greeting'))->assertOk();
         $this->actingAs($u)->post(route('settings.wa-greeting.update'), ['templates' => ['gallery' => 'Halo {nama}, tanpa link']])->assertSessionHasErrors('templates.gallery');
-        $this->actingAs($u)->post(route('settings.wa-greeting.update'), ['templates' => ['gallery' => 'Halo {nama} dari {brand}: {link}', 'crm_inactive' => 'Kangen {nama}!', 'customer' => '']])->assertSessionHasNoErrors();
+        $this->actingAs($u)->post(route('settings.wa-greeting.update'), ['brand_default' => 'POPSNAP', 'brand_map' => [['slug' => 'Papyrus', 'name' => 'Papyrus Studio'], ['slug' => '', 'name' => 'abaikan']], 'templates' => ['gallery' => 'Halo {nama} dari {brand}: {link}', 'crm_inactive' => 'Kangen {nama}!', 'customer' => '']])->assertSessionHasNoErrors();
         $all = \App\Support\WaTemplates::all();
         $this->assertSame('Halo {nama} dari {brand}: {link}', $all['gallery']);
         $this->assertSame('Kangen {nama}!', $all['crm_inactive']);
         $this->assertSame($defaults['customer'], $all['customer']); // kosong = bawaan
+        $this->assertSame(['default' => 'POPSNAP', 'map' => ['papyrus' => 'Papyrus Studio']], \App\Support\WaTemplates::brands());
         $this->assertSame('Kangen Budi!', \App\Support\WaTemplates::fill($all['crm_inactive'], ['nama' => 'Budi']));
         $this->assertSame('Sisa {x} Rp 5', \App\Support\WaTemplates::fill('Sisa {x} {sisa}', ['sisa' => 'Rp 5'])); // variabel tak dikenal dibiarkan
     }
