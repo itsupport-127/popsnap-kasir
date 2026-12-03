@@ -584,6 +584,9 @@ export default function Index({ filters, range, transactions, summary, studios, 
             <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
                 <Stat label="Pendapatan photobox (lunas)" value={rupiah(summary.revenue)} />
                 <Stat label="Sesi terjual" value={summary.sessions.toLocaleString("id-ID")} sub="semua metode, status lunas" />
+                {summary.print && <Stat label="Dari sesi (foto/GIF/video)" value={rupiah(summary.print.sessions_revenue)} sub="bagian dari pendapatan di atas" />}
+                {summary.print && <Stat label="Dari cetak (print di depan + Add Print)" value={rupiah(summary.print.revenue)} sub={`${summary.print.copies.toLocaleString("id-ID")} kopi, bagian dari pendapatan di atas`} />}
+                {summary.test?.count > 0 && <Stat label="TEST (tidak dihitung)" value={rupiah(summary.test.revenue)} sub={`${summary.test.count} transaksi · sesi ${rupiah(summary.test.sessions_revenue)} + cetak ${rupiah(summary.test.print_revenue)} (${summary.test.print_copies} kopi)`} />}
                 {summary.byMethod.map((m) => <Stat key={m.method} label={`Via ${METHOD_LABEL[m.method] || m.method}`} value={rupiah(m.total)} sub={`${m.count} sesi`} />)}
             </div>
 
@@ -637,7 +640,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
                                 </Table.Td>
                                 <Table.Td>{dt(t.paid_at || t.booth_created_at)}</Table.Td>
                                 <Table.Td>{t.studio}</Table.Td>
-                                <Table.Td>{t.template_name || "-"}{t.mode === "addprint" ? <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">Add Print</span> : null}{t.category ? <span className="block text-xs text-slate-500">{t.category}</span> : null}</Table.Td>
+                                <Table.Td>{t.template_name || "-"}{t.mode === "addprint" ? <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">Add Print</span> : null}{t.print_copies > 0 && <span className="block text-xs text-slate-500">{t.print_amount < t.amount ? `Sesi ${rupiah(t.amount - t.print_amount)} + ` : ""}Cetak {t.print_copies}× {rupiah(t.print_amount)}</span>}{t.category ? <span className="block text-xs text-slate-500">{t.category}</span> : null}</Table.Td>
                                 <Table.Td>{METHOD_LABEL[t.method] || t.method}{t.voucher_code ? <span className="block font-mono text-xs text-slate-500">{t.voucher_code}</span> : null}</Table.Td>
                                 <Table.Td className={`text-right ${t.is_test ? "text-slate-400 line-through" : ""}`}>{rupiah(t.amount)}</Table.Td>
                                 <Table.Td><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[t.status] || ""}`}>{STATUS_LABEL[t.status] || t.status}</span></Table.Td>

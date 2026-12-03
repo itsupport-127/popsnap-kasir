@@ -49,8 +49,21 @@ class PhotoboxStats
             ->map(fn ($r) => ['method' => $r->method, 'count' => (int) $r->count, 'total' => (int) $r->total])
             ->values();
 
+        // Rincian cetak (print di depan + Add Print) per bagian. Disimpan di meta JSON, jadi dijumlah di PHP (tidak bergantung dialek SQL).
+        $revenue = (int) $byStudio->sum('revenue');
+        $print = self::printParts($base()->get(['amount', 'meta']));
+        $test = self::printParts(
+            PhotoboxTransaction::query()->where('is_test', true)->where('status', 'paid')->whereBetween('paid_at', [$start, $end])
+                ->when($studioId, fn ($q) => $q->where('studio_id', $studioId))
+                ->when($studioIds !== null, fn ($q) => $q->whereIn('studio_id', $studioIds))
+                ->when($scope, fn ($q) => $scope($q))->get(['amount', 'meta'])
+        );
+
         return [
-            'revenue' => (int) $byStudio->sum('revenue'),
+            'revenue' => $revenue,
+            // Pendapatan dipisah: cetak (kopi + nominal) dan sesi (sisanya). Transaksi TEST dilaporkan terpisah, tidak masuk revenue.
+            'print' => ['copies' => $print['copies'], 'revenue' => $print['print'], 'sessions_revenue' => $revenue - $print['print']],
+            'test' => ['count' => $test['count'], 'revenue' => $test['total'], 'print_revenue' => $test['print'], 'sessions_revenue' => $test['total'] - $test['print'], 'print_copies' => $test['copies']],
             'sessions' => (int) $byStudio->sum('sessions'),
             // "Transaksi" = sesi yang benar-benar membayar di booth (amount > 0). Sesi voucher bernilai 0 sudah tercatat
             // sebagai transaksi kasir saat voucher dibeli, jadi tidak dihitung lagi supaya tidak dobel.
@@ -59,6 +72,24 @@ class PhotoboxStats
             'byTemplate' => $byTemplate,
             'byMethod' => $byMethod,
         ];
+    }
+
+    /** Jumlahkan total, bagian cetak, dan jumlah kopi dari baris (amount + meta). Bagian cetak dibatasi tidak melebihi total barisnya. */
+    private static function printParts($rows): array
+    {
+        $o = ['count' => 0, 'total' => 0, 'print' => 0, 'copies' => 0];
+        foreach ($rows as $r) {
+            $amount = (int) $r->amount;
+            $o['count']++;
+            $o['total'] += $amount;
+            $copies = (int) ($r->meta['print_copies'] ?? 0);
+            if ($copies > 0) {
+                $o['copies'] += $copies;
+                $o['print'] += max(0, min($amount, (int) ($r->meta['print_amount'] ?? 0)));
+            }
+        }
+
+        return $o;
     }
 
     /**

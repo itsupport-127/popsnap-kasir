@@ -39,6 +39,53 @@ class PhotoboxSyncTest extends TestCase
         ], $over);
     }
 
+    public function test_print_breakdown_is_stored_clamped_locked_when_paid_and_reported_per_part(): void
+    {
+        [$studio, $token] = $this->studio();
+
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            // print di depan: total 45.000 = sesi 35.000 + 2 cetak 10.000
+            $this->row(['order_no' => 'PB-EMMA-261203-0001', 'amount' => 45000, 'meta' => ['print_copies' => 2, 'print_amount' => 10000]]),
+            // Add Print: seluruhnya cetak
+            $this->row(['order_no' => 'PB-EMMA-261203-0002', 'mode' => 'addprint', 'amount' => 10000, 'meta' => ['print_copies' => 2, 'print_amount' => 10000]]),
+            // nilai ngawur: cetak melebihi total & kunci asing dibuang
+            $this->row(['order_no' => 'PB-EMMA-261203-0003', 'amount' => 5000, 'meta' => ['print_copies' => 500, 'print_amount' => 999999, 'wa_number' => '62811', 'x' => 1]]),
+            // sesi biasa tanpa cetak
+            $this->row(['order_no' => 'PB-EMMA-261203-0004', 'amount' => 35000]),
+            // TEST: dilaporkan terpisah
+            $this->row(['order_no' => 'PB-EMMA-261203-0005', 'amount' => 30000, 'is_test' => true, 'meta' => ['print_copies' => 3, 'print_amount' => 15000]]),
+        ]])->assertOk();
+
+        $t1 = PhotoboxTransaction::where('order_no', 'PB-EMMA-261203-0001')->first();
+        $this->assertSame(2, $t1->meta['print_copies']);
+        $this->assertSame(10000, $t1->meta['print_amount']);
+        $t3 = PhotoboxTransaction::where('order_no', 'PB-EMMA-261203-0003')->first();
+        $this->assertSame(99, $t3->meta['print_copies']);
+        $this->assertSame(5000, $t3->meta['print_amount']); // dibatasi total
+        $this->assertArrayNotHasKey('wa_number', $t3->meta);
+        $this->assertArrayNotHasKey('x', $t3->meta);
+        $this->assertNull(PhotoboxTransaction::where('order_no', 'PB-EMMA-261203-0004')->first()->meta);
+
+        // kiriman ulang yang sudah LUNAS tidak bisa menggeser bagian sesi/cetak
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261203-0001', 'amount' => 45000, 'meta' => ['print_copies' => 9, 'print_amount' => 45000]]),
+        ]])->assertOk();
+        $t1->refresh();
+        $this->assertSame(2, $t1->meta['print_copies']);
+        $this->assertSame(10000, $t1->meta['print_amount']);
+
+        $sum = PhotoboxStats::summary(now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(45000 + 10000 + 5000 + 35000, $sum['revenue']); // TEST tidak masuk
+        $this->assertSame(10000 + 10000 + 5000, $sum['print']['revenue']);
+        $this->assertSame(2 + 2 + 99, $sum['print']['copies']);
+        $this->assertSame($sum['revenue'] - $sum['print']['revenue'], $sum['print']['sessions_revenue']);
+        $this->assertSame(1, $sum['test']['count']);
+        $this->assertSame(30000, $sum['test']['revenue']);
+        $this->assertSame(15000, $sum['test']['print_revenue']);
+        $this->assertSame(15000, $sum['test']['sessions_revenue']);
+        $this->assertSame(3, $sum['test']['print_copies']);
+    }
+
     public function test_test_transactions_are_stored_for_history_but_not_counted_as_revenue(): void
     {
         [$studio, $token] = $this->studio();

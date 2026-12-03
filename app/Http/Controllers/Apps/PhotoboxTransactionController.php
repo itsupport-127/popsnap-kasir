@@ -102,6 +102,8 @@ class PhotoboxTransactionController extends Controller
                 'studio_id' => $t->studio_id,
                 'attempt_at' => ($t->booth_created_at ?? $t->created_at)?->toIso8601String(),
                 'kasir_reference' => $t->meta['kasir_reference'] ?? null,
+                'print_copies' => (int) ($t->meta['print_copies'] ?? 0),
+                'print_amount' => min((int) $t->amount, (int) ($t->meta['print_amount'] ?? 0)), // bagian cetak dari total
                 'meta' => ['wa_number' => $t->meta['wa_number'] ?? null, 'wa_name' => $t->meta['wa_name'] ?? null],
             ]);
 
@@ -275,6 +277,13 @@ class PhotoboxTransactionController extends Controller
 
         if ($data['status'] !== 'paid') {
             $this->releasePromoQuota($transaction); // refund / batal: kuota kode diskon kembali
+        }
+
+        // Nominal diedit di kasir: bagian cetak tidak boleh lebih besar dari total baru
+        $meta = $transaction->meta ?? [];
+        if (isset($meta['print_amount']) && (int) $meta['print_amount'] > (int) $data['amount']) {
+            $meta['print_amount'] = (int) $data['amount'];
+            $transaction->meta = $meta;
         }
 
         $transaction->forceFill([

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Validator;
 class PhotoboxSyncController extends Controller
 {
     /** Kunci `meta` yang boleh datang dari booth (lihat cloudSync.js di app booth). */
-    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name'];
+    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name', 'print_copies', 'print_amount'];
 
     private const RANK = ['pending' => 0, 'failed' => 1, 'expired' => 1, 'paid' => 2, 'refunded' => 3];
 
@@ -164,6 +164,21 @@ class PhotoboxSyncController extends Controller
         return response()->json(app(PhotoboxDiscountService::class)->quote((int) $request->input('amount'), $request->input('code')));
     }
 
+    /** Rapikan print_copies / print_amount di meta (lihat BOOTH_META_KEYS). $locked = meta lama transaksi yang sudah lunas (dipakai apa adanya). */
+    private function cleanPrintMeta(?array $meta, int $amount, ?array $locked): ?array
+    {
+        $meta = $meta ?? [];
+        $src = $locked !== null ? $locked : $meta;
+        unset($meta['print_copies'], $meta['print_amount']);
+        $copies = max(0, min(99, (int) ($src['print_copies'] ?? 0)));
+        if ($copies > 0) {
+            $meta['print_copies'] = $copies;
+            $meta['print_amount'] = max(0, min($amount, (int) ($src['print_amount'] ?? 0)));
+        }
+
+        return $meta ?: null;
+    }
+
     public function store(Request $request): JsonResponse
     {
         $studio = $this->studio($request);
@@ -283,6 +298,9 @@ class PhotoboxSyncController extends Controller
                 $d['voucher_code'] = $existing->voucher_code;
                 $isTest = (bool) $existing->is_test;
             }
+            // Rincian cetak (print di depan / Add Print): jumlah kopi + nominal cetak di dalam total. Dibersihkan: bilangan bulat,
+            // nominal cetak tidak boleh melebihi total. Transaksi lunas: rincian lama dipertahankan (omzet tidak bisa digeser antar bagian belakangan).
+            $meta = $this->cleanPrintMeta($meta, (int) $d['amount'], $existing?->status === 'paid' ? ($existing->meta ?? []) : null);
             // Pemakaian kode diskon dicatat SEKALI saat transaksi lunas (kiriman ulang / susulan tidak menambah lagi).
             $code = is_array($meta) ? strtoupper(trim((string) ($meta['promo_code'] ?? ''))) : '';
             $already = (bool) ($existing?->meta['promo_redeemed'] ?? false);
