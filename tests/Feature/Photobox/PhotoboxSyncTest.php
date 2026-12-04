@@ -52,6 +52,8 @@ class PhotoboxSyncTest extends TestCase
             $this->row(['order_no' => 'PB-EMMA-261203-0003', 'amount' => 5000, 'meta' => ['print_copies' => 500, 'print_amount' => 999999, 'wa_number' => '62811', 'x' => 1]]),
             // sesi biasa tanpa cetak
             $this->row(['order_no' => 'PB-EMMA-261203-0004', 'amount' => 35000]),
+            // bagian cetak Rp 0 (mis. nominal diedit): tidak dihitung sebagai cetak
+            $this->row(['order_no' => 'PB-EMMA-261203-0006', 'amount' => 7000, 'meta' => ['print_copies' => 2, 'print_amount' => 0]]),
             // TEST: dilaporkan terpisah
             $this->row(['order_no' => 'PB-EMMA-261203-0005', 'amount' => 30000, 'is_test' => true, 'meta' => ['print_copies' => 3, 'print_amount' => 15000]]),
         ]])->assertOk();
@@ -75,7 +77,7 @@ class PhotoboxSyncTest extends TestCase
         $this->assertSame(10000, $t1->meta['print_amount']);
 
         $sum = PhotoboxStats::summary(now()->startOfDay(), now()->endOfDay());
-        $this->assertSame(45000 + 10000 + 5000 + 35000, $sum['revenue']); // TEST tidak masuk
+        $this->assertSame(45000 + 10000 + 5000 + 35000 + 7000, $sum['revenue']); // TEST tidak masuk
         $this->assertSame(10000 + 10000 + 5000, $sum['print']['revenue']);
         $this->assertSame(2 + 2 + 99, $sum['print']['copies']);
         $this->assertSame($sum['revenue'] - $sum['print']['revenue'], $sum['print']['sessions_revenue']);

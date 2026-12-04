@@ -82,10 +82,11 @@ class PhotoboxStats
             $amount = (int) $r->amount;
             $o['count']++;
             $o['total'] += $amount;
+            $part = max(0, min($amount, (int) ($r->meta['print_amount'] ?? 0)));
             $copies = (int) ($r->meta['print_copies'] ?? 0);
-            if ($copies > 0) {
+            if ($copies > 0 && $part > 0) { // bagian cetak Rp 0 (mis. nominal diedit) tidak dihitung sebagai cetak
                 $o['copies'] += $copies;
-                $o['print'] += max(0, min($amount, (int) ($r->meta['print_amount'] ?? 0)));
+                $o['print'] += $part;
             }
         }
 

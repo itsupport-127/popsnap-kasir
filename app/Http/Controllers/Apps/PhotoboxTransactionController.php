@@ -102,7 +102,7 @@ class PhotoboxTransactionController extends Controller
                 'studio_id' => $t->studio_id,
                 'attempt_at' => ($t->booth_created_at ?? $t->created_at)?->toIso8601String(),
                 'kasir_reference' => $t->meta['kasir_reference'] ?? null,
-                'print_copies' => (int) ($t->meta['print_copies'] ?? 0),
+                'print_copies' => min((int) $t->amount, (int) ($t->meta['print_amount'] ?? 0)) > 0 ? (int) ($t->meta['print_copies'] ?? 0) : 0, // bagian cetak Rp 0 (mis. diedit) = tanpa rincian
                 'print_amount' => min((int) $t->amount, (int) ($t->meta['print_amount'] ?? 0)), // bagian cetak dari total
                 'meta' => ['wa_number' => $t->meta['wa_number'] ?? null, 'wa_name' => $t->meta['wa_name'] ?? null],
             ]);
