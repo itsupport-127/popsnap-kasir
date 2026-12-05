@@ -51,12 +51,13 @@ class PhotoboxStats
 
         // Rincian cetak (print di depan + Add Print) per bagian. Disimpan di meta JSON, jadi dijumlah di PHP (tidak bergantung dialek SQL).
         $revenue = (int) $byStudio->sum('revenue');
-        $print = self::printParts($base()->get(['amount', 'meta']));
+        // cursor(): baris dibaca satu-satu (memori tetap kecil untuk rentang panjang); hanya baris ber-meta yang mungkin punya bagian cetak
+        $print = self::printParts($base()->whereNotNull('meta')->select(['amount', 'meta'])->cursor());
         $test = self::printParts(
             PhotoboxTransaction::query()->where('is_test', true)->where('status', 'paid')->whereBetween('paid_at', [$start, $end])
                 ->when($studioId, fn ($q) => $q->where('studio_id', $studioId))
                 ->when($studioIds !== null, fn ($q) => $q->whereIn('studio_id', $studioIds))
-                ->when($scope, fn ($q) => $scope($q))->get(['amount', 'meta'])
+                ->when($scope, fn ($q) => $scope($q))->select(['amount', 'meta'])->cursor()
         );
 
         return [
