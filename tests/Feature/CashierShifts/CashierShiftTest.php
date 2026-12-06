@@ -920,6 +920,31 @@ class CashierShiftTest extends TestCase
         $this->assertSame(10000, $props['summary']['revenue']);
     }
 
+    public function test_closing_report_mail_renders_when_the_store_has_manual_items_sold(): void
+    {
+        // Regresi: tabel "Item Terjual · KASIR" memakai $pbX/$pbTh yang baru didefinisikan di bagian Photobox di bawahnya
+        // -> "Undefined variable $pbX" dan email tidak pernah terkirim setiap ada penjualan kasir manual.
+        $cashier = $this->createUserWithPermissions(['cashier-shifts-access']);
+        $shift = $this->studioShift($cashier, now()->subHours(3));
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now(), 'closed_by' => $cashier->id, 'actual_cash' => 0]);
+
+        $mail = new CashierShiftClosingReportMail($shift->fresh());
+        $mail->summary = array_replace($mail->summary, [
+            'show_store' => true,
+            'items' => [
+                'groups' => [[
+                    'category' => 'Aksesoris', 'net_qty' => 3, 'net_revenue' => 60000,
+                    'items' => [['title' => 'Frame Foto', 'net_qty' => 3, 'net_revenue' => 60000, 'returned' => 1]],
+                ]],
+                'totals' => ['net_qty' => 3, 'net_revenue' => 60000, 'returned' => 1],
+            ],
+        ]);
+        $html = $mail->render();
+        $this->assertStringContainsString('Item Terjual', $html);
+        $this->assertStringContainsString('Frame Foto', $html);
+        $this->assertStringContainsString('Rp 60.000', $html);
+    }
+
     public function test_report_email_failure_shows_the_reason_instead_of_a_500_and_keeps_the_shift_unsent(): void
     {
         config(['cashier_shift_report.recipients' => ['owner@example.com']]);

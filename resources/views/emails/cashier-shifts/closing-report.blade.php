@@ -79,8 +79,6 @@
                                             <td style="padding:6px 12px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;">Item</td>
                                             <td style="padding:6px 8px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;text-align:right;">Jumlah</td>
                                             <td style="padding:6px 12px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;text-align:right;">Nominal</td>
-                                            @if ($pbX['voucher'])<td style="{{ $pbTh }}">Voucher</td>@endif
-                                            @if ($pbX['test'])<td style="{{ $pbTh }}color:#b45309;">Test</td>@endif
                                         </tr>
                                         @foreach ($recap['groups'] as $group)
                                             <tr>
