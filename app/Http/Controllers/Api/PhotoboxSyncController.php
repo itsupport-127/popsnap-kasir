@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Validator;
 class PhotoboxSyncController extends Controller
 {
     /** Kunci `meta` yang boleh datang dari booth (lihat cloudSync.js di app booth). */
-    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name', 'print_copies', 'print_amount'];
+    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name', 'print_copies', 'print_amount', 'free_copies'];
 
     private const RANK = ['pending' => 0, 'failed' => 1, 'expired' => 1, 'paid' => 2, 'refunded' => 3];
 
@@ -168,8 +168,15 @@ class PhotoboxSyncController extends Controller
     private function cleanPrintMeta(?array $meta, int $amount, ?array $locked): ?array
     {
         $meta = $meta ?? [];
+        $incoming = $meta;
         $src = $locked !== null ? $locked : $meta;
-        unset($meta['print_copies'], $meta['print_amount']);
+        unset($meta['print_copies'], $meta['print_amount'], $meta['free_copies']);
+        // Lembar cetak GRATIS (cetak otomatis): hanya hitungan, tanpa nominal, jadi tidak memengaruhi omzet. Boleh bertambah walau transaksi sudah lunas
+        // (dikirim ulang booth setelah mencetak), maka diambil dari kiriman terbaru, bukan dari meta lama.
+        $free = max(0, min(99, (int) ($incoming['free_copies'] ?? 0)));
+        if ($free > 0) {
+            $meta['free_copies'] = $free;
+        }
         $copies = max(0, min(99, (int) ($src['print_copies'] ?? 0)));
         if ($copies > 0) {
             $meta['print_copies'] = $copies;

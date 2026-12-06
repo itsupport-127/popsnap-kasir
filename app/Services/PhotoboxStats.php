@@ -63,7 +63,7 @@ class PhotoboxStats
         return [
             'revenue' => $revenue,
             // Pendapatan dipisah: cetak (kopi + nominal) dan sesi (sisanya). Transaksi TEST dilaporkan terpisah, tidak masuk revenue.
-            'print' => ['copies' => $print['copies'], 'revenue' => $print['print'], 'sessions_revenue' => $revenue - $print['print']],
+            'print' => ['copies' => $print['copies'], 'free_copies' => $print['free'], 'revenue' => $print['print'], 'sessions_revenue' => $revenue - $print['print']],
             'test' => ['count' => $test['count'], 'revenue' => $test['total'], 'print_revenue' => $test['print'], 'sessions_revenue' => $test['total'] - $test['print'], 'print_copies' => $test['copies']],
             'sessions' => (int) $byStudio->sum('sessions'),
             // "Transaksi" = sesi yang benar-benar membayar di booth (amount > 0). Sesi voucher bernilai 0 sudah tercatat
@@ -78,11 +78,12 @@ class PhotoboxStats
     /** Jumlahkan total, bagian cetak, dan jumlah kopi dari baris (amount + meta). Bagian cetak dibatasi tidak melebihi total barisnya. */
     private static function printParts($rows): array
     {
-        $o = ['count' => 0, 'total' => 0, 'print' => 0, 'copies' => 0];
+        $o = ['count' => 0, 'total' => 0, 'print' => 0, 'copies' => 0, 'free' => 0];
         foreach ($rows as $r) {
             $amount = (int) $r->amount;
             $o['count']++;
             $o['total'] += $amount;
+            $o['free'] += max(0, min(99, (int) ($r->meta['free_copies'] ?? 0))); // cetak gratis (otomatis): hanya hitungan lembar
             $part = max(0, min($amount, (int) ($r->meta['print_amount'] ?? 0)));
             $copies = (int) ($r->meta['print_copies'] ?? 0);
             if ($copies > 0 && $part > 0) { // bagian cetak Rp 0 (mis. nominal diedit) tidak dihitung sebagai cetak

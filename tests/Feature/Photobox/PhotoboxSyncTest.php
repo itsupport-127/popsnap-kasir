@@ -88,6 +88,38 @@ class PhotoboxSyncTest extends TestCase
         $this->assertSame(3, $sum['test']['print_copies']);
     }
 
+    public function test_free_print_copies_are_counted_per_report_without_touching_revenue_and_can_grow_after_paid(): void
+    {
+        [$studio, $token] = $this->studio();
+
+        // lunas dulu (belum ada cetak), lalu booth mengirim ulang setelah cetak otomatis: free_copies boleh bertambah walau sudah lunas
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261206-0001', 'amount' => 35000]),
+            $this->row(['order_no' => 'PB-EMMA-261206-0002', 'amount' => 45000, 'meta' => ['print_copies' => 2, 'print_amount' => 10000, 'free_copies' => 1]]),
+            $this->row(['order_no' => 'PB-EMMA-261206-0003', 'amount' => 0, 'method' => 'voucher', 'meta' => ['free_copies' => 500]]),
+        ]])->assertOk();
+        $this->withToken($token)->postJson('/api/photobox/transactions', ['transactions' => [
+            $this->row(['order_no' => 'PB-EMMA-261206-0001', 'amount' => 35000, 'meta' => ['free_copies' => 2]]),
+            // kiriman ulang yang mencoba menggeser nominal cetak tetap dikunci, tetapi hitungan gratis ikut kiriman terbaru
+            $this->row(['order_no' => 'PB-EMMA-261206-0002', 'amount' => 45000, 'meta' => ['print_copies' => 9, 'print_amount' => 45000, 'free_copies' => 3]]),
+        ]])->assertOk();
+
+        $t1 = PhotoboxTransaction::where('order_no', 'PB-EMMA-261206-0001')->first();
+        $t2 = PhotoboxTransaction::where('order_no', 'PB-EMMA-261206-0002')->first();
+        $t3 = PhotoboxTransaction::where('order_no', 'PB-EMMA-261206-0003')->first();
+        $this->assertSame(2, $t1->meta['free_copies']);
+        $this->assertSame(3, $t2->meta['free_copies']);
+        $this->assertSame(2, $t2->meta['print_copies']); // rincian bayar tetap terkunci
+        $this->assertSame(10000, $t2->meta['print_amount']);
+        $this->assertSame(99, $t3->meta['free_copies']); // dibatasi
+
+        $sum = PhotoboxStats::summary(now()->startOfDay(), now()->endOfDay());
+        $this->assertSame(2 + 3 + 99, $sum['print']['free_copies']);
+        $this->assertSame(35000 + 45000, $sum['revenue']); // cetak gratis tidak menambah pendapatan
+        $this->assertSame(10000, $sum['print']['revenue']);
+        $this->assertSame(2, $sum['print']['copies']); // kopi berbayar tidak tercampur
+    }
+
     public function test_test_transactions_are_stored_for_history_but_not_counted_as_revenue(): void
     {
         [$studio, $token] = $this->studio();

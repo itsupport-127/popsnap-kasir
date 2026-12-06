@@ -586,6 +586,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
                 <Stat label="Sesi terjual" value={summary.sessions.toLocaleString("id-ID")} sub="semua metode, status lunas" />
                 {summary.print && <Stat label="Dari sesi (foto/GIF/video)" value={rupiah(summary.print.sessions_revenue)} sub="bagian dari pendapatan di atas" />}
                 {summary.print && <Stat label="Dari cetak (print di depan + Add Print)" value={rupiah(summary.print.revenue)} sub={`${summary.print.copies.toLocaleString("id-ID")} kopi, bagian dari pendapatan di atas`} />}
+                {summary.print?.free_copies > 0 && <Stat label="Cetak gratis (otomatis)" value={`${summary.print.free_copies.toLocaleString("id-ID")} lembar`} sub="tidak masuk pendapatan; untuk hitung kertas & tinta" />}
                 {summary.test?.count > 0 && <Stat label="TEST (tidak dihitung)" value={rupiah(summary.test.revenue)} sub={`${summary.test.count} transaksi · sesi ${rupiah(summary.test.sessions_revenue)} + cetak ${rupiah(summary.test.print_revenue)} (${summary.test.print_copies} kopi)`} />}
                 {summary.byMethod.map((m) => <Stat key={m.method} label={`Via ${METHOD_LABEL[m.method] || m.method}`} value={rupiah(m.total)} sub={`${m.count} sesi`} />)}
             </div>
