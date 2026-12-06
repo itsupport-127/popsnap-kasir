@@ -920,6 +920,21 @@ class CashierShiftTest extends TestCase
         $this->assertSame(10000, $props['summary']['revenue']);
     }
 
+    public function test_report_email_failure_shows_the_reason_instead_of_a_500_and_keeps_the_shift_unsent(): void
+    {
+        config(['cashier_shift_report.recipients' => ['owner@example.com']]);
+        $cashier = $this->createUserWithPermissions(['cashier-shifts-access', 'cashier-shifts-close']);
+        $shift = $this->studioShift($cashier, now()->subHours(3));
+        $shift->update(['status' => CashierShift::STATUS_CLOSED, 'closed_at' => now(), 'closed_by' => $cashier->id, 'actual_cash' => 0]);
+
+        \Illuminate\Support\Facades\Mail::shouldReceive('to')->andThrow(new \RuntimeException('Connection could not be established with host "smtp.example.com:587"'));
+
+        $res = $this->actingAs($cashier)->from(route('cashier-shifts.show', $shift))->post(route('cashier-shifts.send-report-email', $shift));
+        $res->assertRedirect(route('cashier-shifts.show', $shift));
+        $res->assertSessionHas('error', fn ($m) => str_contains($m, 'gagal terkirim') && str_contains($m, 'smtp.example.com'));
+        $this->assertNull($shift->fresh()->report_email_sent_at, 'gagal kirim tidak boleh ditandai terkirim');
+    }
+
     public function test_forgotten_shift_gets_reminder_once_per_stage_then_auto_closes_without_inventing_cash(): void
     {
         \Illuminate\Support\Facades\Mail::fake();

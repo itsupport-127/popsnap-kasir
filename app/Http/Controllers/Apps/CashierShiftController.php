@@ -184,7 +184,18 @@ class CashierShiftController extends Controller
             return back()->with('error', 'Shift harus ditutup terlebih dahulu sebelum mengirim laporan email.');
         }
 
-        $sentShift = $this->cashierShiftService->sendClosingReportEmail($cashierShift, $request->user());
+        try {
+            $sentShift = $this->cashierShiftService->sendClosingReportEmail($cashierShift, $request->user());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e; // pesan validasi (mis. belum ada penerima) ditampilkan seperti biasa
+        } catch (\Throwable $e) {
+            // Gagal kirim (SMTP salah / tidak terjangkau / timeout, view error, dll.) jangan jadi halaman error 500 yang tidak menjelaskan apa-apa:
+            // catat lengkap di log server dan tampilkan penyebab singkatnya ke kasir.
+            \Illuminate\Support\Facades\Log::error("[laporan tutup kasir] email shift #{$cashierShift->id} gagal: ".$e::class.': '.$e->getMessage(), ['exception' => $e]);
+            $reason = trim(preg_replace('/\s+/', ' ', $e->getMessage()));
+
+            return back()->with('error', 'Email laporan gagal terkirim ('.mb_substr($reason !== '' ? $reason : class_basename($e), 0, 160).'). Laporan shift tetap tersimpan; coba kirim lagi, atau minta admin memeriksa pengaturan email server (MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD).');
+        }
 
         $this->auditLogService->log(
             event: 'cashier_shift.report_email_sent',
