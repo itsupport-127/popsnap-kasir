@@ -334,7 +334,7 @@ function MoreToggle({ total, limit, open, onToggle }) {
     );
 }
 
-export default function Index({ filters, range, transactions, summary, studios, stores = [], scope = null, galleryStatusOn, canManage, canEdit, canDelete, testCount = 0, apiUrl, newToken, newTokenStudio }) {
+export default function Index({ filters, range, transactions, summary, studios, stores = [], events = [], scope = null, galleryStatusOn, canManage, canEdit, canDelete, testCount = 0, apiUrl, newToken, newTokenStudio }) {
     waTemplate = usePage().props.storeProfile?.wa_templates?.gallery || null;
     const [showStudios, setShowStudios] = useState(!!newToken || studios.length === 0);
     const [moreStudio, setMoreStudio] = useState(false); // ringkasan "Per studio" dipendekkan; "Tampilkan lebih banyak" membukanya
@@ -351,7 +351,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
     // diperbarui sendiri tanpa polling & tanpa reload halaman. Ditahan sementara saat dialog / edit terbuka supaya isian tidak hilang.
     const { status: liveStatus, enabled: liveOn, setEnabled: setLiveOn, lastAt } = useLiveRefresh({ only: ["transactions", "summary", "studios", "stores", "scope", "testCount"], pause: !!editing || !!waFor || form.processing || editForm.processing });
     useEffect(() => { setSearchText(filters.search || ""); }, [filters.search]); // ikut berubah kalau halaman dibuka dengan pencarian dari link lain
-    const hasFilters = !!(filters.store_id || filters.studio_id || filters.method || filters.status || filters.search || filters.test);
+    const hasFilters = !!(filters.store_id || filters.studio_id || filters.method || filters.status || filters.event || filters.search || filters.test);
     const resetFilters = () => { setSearchText(""); go({ store_id: "", studio_id: "", method: "", status: "", search: "", test: "" }); };
 
     const renameStudio = (s) => {
@@ -535,6 +535,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
                     {[
                         ...(stores.length > 1 || (stores.length > 0 && studios.some((s) => !s.store_id)) ? [["Toko", "store_id", "Semua toko", [...stores.map((st) => [st.id, st.name]), ...(studios.some((s) => !s.store_id) ? [["none", "Tanpa toko"]] : [])]]] : []),
                         ["Studio", "studio_id", "Semua studio", studios.filter((s) => !filters.store_id || (filters.store_id === "none" ? !s.store_id : String(s.store_id) === String(filters.store_id))).map((s) => [s.id, s.name])],
+                        ...(events.length > 0 || filters.event ? [["Event", "event", "Semua event", [...new Set([...events, ...(filters.event ? [filters.event] : [])])].map((n) => [n, n])]] : []),
                         ["Metode bayar", "method", "Semua metode", Object.entries(METHOD_LABEL)],
                         ["Status", "status", "Semua status", Object.entries(STATUS_LABEL)],
                         ["Transaksi TEST", "test", "Tampilkan semua", [["hide", "Sembunyikan TEST"], ["only", "Hanya TEST"]]],
@@ -640,7 +641,7 @@ export default function Index({ filters, range, transactions, summary, studios, 
                                     )}
                                 </Table.Td>
                                 <Table.Td>{dt(t.paid_at || t.booth_created_at)}</Table.Td>
-                                <Table.Td>{t.studio}</Table.Td>
+                                <Table.Td>{t.studio}{t.event ? <span className="block text-[11px] font-medium text-primary-600 dark:text-primary-400" title="Event di booth">{t.event}</span> : null}</Table.Td>
                                 <Table.Td>{t.template_name || "-"}{t.mode === "addprint" ? <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-700">Add Print</span> : null}{t.print_copies > 0 && <span className="block text-xs text-slate-500">{t.print_amount < t.amount ? `Sesi ${rupiah(t.amount - t.print_amount)} + ` : ""}Cetak {t.print_copies}× {rupiah(t.print_amount)}</span>}{t.category ? <span className="block text-xs text-slate-500">{t.category}</span> : null}</Table.Td>
                                 <Table.Td>{METHOD_LABEL[t.method] || t.method}{t.voucher_code ? <span className="block font-mono text-xs text-slate-500">{t.voucher_code}</span> : null}</Table.Td>
                                 <Table.Td className={`text-right ${t.is_test ? "text-slate-400 line-through" : ""}`}>{rupiah(t.amount)}</Table.Td>

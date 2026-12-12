@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Validator;
 class PhotoboxSyncController extends Controller
 {
     /** Kunci `meta` yang boleh datang dari booth (lihat cloudSync.js di app booth). */
-    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name', 'print_copies', 'print_amount', 'free_copies'];
+    private const BOOTH_META_KEYS = ['kasir_reference', 'gross_amount', 'discount', 'promo_code', 'promo_name', 'print_copies', 'print_amount', 'free_copies', 'event_id', 'event_name'];
 
     private const RANK = ['pending' => 0, 'failed' => 1, 'expired' => 1, 'paid' => 2, 'refunded' => 3];
 

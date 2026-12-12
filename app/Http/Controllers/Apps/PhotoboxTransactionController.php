@@ -34,6 +34,7 @@ class PhotoboxTransactionController extends Controller
             'method' => $request->input('method'),
             'status' => $request->input('status'),
             'search' => $request->input('search'),
+            'event' => ($ev = trim((string) $request->input('event', ''))) !== '' ? mb_substr($ev, 0, 120) : null,
             'test' => in_array($request->input('test'), ['only', 'hide'], true) ? $request->input('test') : null,
         ];
         [$start, $end] = PhotoboxStats::range($filters['period'], $filters['start_date'], $filters['end_date']);
@@ -70,6 +71,7 @@ class PhotoboxTransactionController extends Controller
             ->when($allowedIds !== null, fn ($q) => $q->whereIn('studio_id', $allowedIds))
             ->tap($applyScope)
             ->when($groupAttempts, fn ($q) => PhotoboxAttempts::onlyHeads($q))
+            ->when($filters['event'], fn ($q, $v) => $q->where('meta->event_name', $v))
             ->when($filters['method'], fn ($q, $v) => $q->where('method', $v))
             ->when($filters['status'], fn ($q, $v) => $q->where('status', $v))
             ->when($filters['test'] === 'only', fn ($q) => $q->where('is_test', true))
@@ -101,6 +103,7 @@ class PhotoboxTransactionController extends Controller
                 'booth_created_at' => $t->booth_created_at?->toIso8601String(),
                 'studio_id' => $t->studio_id,
                 'attempt_at' => ($t->booth_created_at ?? $t->created_at)?->toIso8601String(),
+                'event' => $t->meta['event_name'] ?? null, // acara (event) di booth saat transaksi terjadi
                 'kasir_reference' => $t->meta['kasir_reference'] ?? null,
                 'print_copies' => min((int) $t->amount, (int) ($t->meta['print_amount'] ?? 0)) > 0 ? (int) ($t->meta['print_copies'] ?? 0) : 0, // bagian cetak Rp 0 (mis. diedit) = tanpa rincian
                 'print_amount' => min((int) $t->amount, (int) ($t->meta['print_amount'] ?? 0)), // bagian cetak dari total
@@ -165,7 +168,16 @@ class PhotoboxTransactionController extends Controller
             'filters' => $filters,
             'range' => ['start' => $start->toDateString(), 'end' => $end->toDateString()],
             'transactions' => $transactions,
-            'summary' => PhotoboxStats::summary($start, $end, $studioId, $allowedIds, $scope ? $applyScope : null),
+            'summary' => PhotoboxStats::summary($start, $end, $studioId, $allowedIds, ($scope || $filters['event']) ? function ($q) use ($scope, $applyScope, $filters) {
+                if ($scope) {
+                    $applyScope($q);
+                }
+                if ($filters['event']) {
+                    $q->where('meta->event_name', $filters['event']); // ringkasan ikut filter event
+                }
+
+                return $q;
+            } : null),
             'studios' => PhotoboxStudio::query()->when($listIds !== null, fn ($q) => $q->whereIn('id', $listIds))->orderBy('name')->get()->map(fn (PhotoboxStudio $s) => [
                 'id' => $s->id,
                 'tx_count' => (int) ($studioTx[$s->id]->count ?? 0),
@@ -180,6 +192,9 @@ class PhotoboxTransactionController extends Controller
             'stores' => ! app(CashierShiftService::class)->storeSchemaReady() ? [] : PhotoboxStore::query()->withCount('studios')
                 ->when($listIds !== null, fn ($q) => $q->whereIn('id', PhotoboxStudio::query()->whereIn('id', $listIds)->whereNotNull('store_id')->select('store_id')))
                 ->orderBy('name')->get()->map(fn (PhotoboxStore $st) => ['id' => (int) $st->id, 'name' => $st->name, 'studios_count' => (int) $st->studios_count]),
+            // Daftar nama event untuk filter (dari transaksi terbaru di cakupan hak lihat)
+            'events' => PhotoboxTransaction::query()->tap($applyScope)->where('meta', 'like', '%event_name%')->orderByDesc('id')->limit(1500)->pluck('meta')
+                ->map(fn ($m) => is_array($m) ? ($m['event_name'] ?? null) : null)->filter()->unique()->sort()->values()->all(),
             'galleryStatusOn' => GalleryStatus::baseUrl() !== null,
             'testCount' => PhotoboxTransaction::query()->where('is_test', true)->when($studioId, fn ($q) => $q->where('studio_id', $studioId))->when($allowedIds !== null, fn ($q) => $q->whereIn('studio_id', $allowedIds))->tap($applyScope)->count(),
             'scope' => $scope ? ['restricted' => true, 'has_shift' => $scope['has_shift'], 'active' => $scope['active'], 'label' => $scope['label'], 'since' => $scope['since']?->toIso8601String()] : ['restricted' => false, 'has_shift' => true, 'label' => null, 'since' => null],
